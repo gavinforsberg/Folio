@@ -1,0 +1,18 @@
+{
+  "name": "folio-knowledge",
+  "productName": "Folio",
+  "description": "A personal, offline library for documentation, assets and checklists.",
+  "version": "1.0.0",
+  "author": "gavinforsberg",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "test:desktop": "node tests/desktop.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.0"
+  }
+}
