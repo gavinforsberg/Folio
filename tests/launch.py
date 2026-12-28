@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as temp:
     elif sys.platform == "darwin":
         subprocess.run(["ditto", "-x", "-k", "dist/Folio-Mac-Universal.zip", work], check=True)
         executable = work / "Folio.app/Contents/MacOS/Folio"
-        subprocess.run(["lipo", "-verify_arch", "x86_64", "arm64", executable], check=True)
+        subprocess.run(["lipo", executable, "-verify_arch", "x86_64", "arm64"], check=True)
         verify_launch(executable, profile)
     else:
         raise SystemExit("Unsupported host")
