@@ -10,4 +10,3 @@ for name in ["Folio-Windows-x64-Setup.exe", "Folio-Mac-Universal.zip"]:
 text = "\n".join(lines) + "\n"
 print(text)
 (out / "SHA256SUMS.txt").write_text(text, encoding="ascii", newline="\n")
-

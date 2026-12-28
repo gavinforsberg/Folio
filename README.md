@@ -17,7 +17,7 @@ See the [Quick Start](docs/quickstart.md) to create your first linked documents,
 
 ## Overview
 
-Start with a piece of equipment, such as your home storage server. Give it fields for its model, location and address. Link it to a network diagram description and a monthly backup checklist. When you need to restore a file, you can open the server record and follow its links to the procedure.
+Start with a piece of equipment, such as your home storage server. Give it fields for its model, location and address. Link it to a guide to your home network and a monthly backup checklist. When you need to restore a file, you can open the server record and follow its links to the procedure.
 
 <img src="./docs/preview.png" alt="Folio Library with landscape covers for three favorites, a list of documents and five example collections" width="1000">
 
@@ -61,4 +61,3 @@ Include the platform, Folio version and steps to reproduce a problem in [an issu
 ## Acknowledgments
 
 Folio follows the offline desktop approach of [Savor](https://github.com/gavinforsberg/Savor). It uses [Electron](https://github.com/electron/electron), [Inter](assets/Inter-LICENSE.txt) and [Lucide](assets/Lucide-LICENSE.txt). The landscape illustrations were generated for Folio.
-

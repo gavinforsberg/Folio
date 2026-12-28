@@ -50,4 +50,3 @@ if __name__ == "__main__":
     for target in sys.argv[1:]:
         with runtime(target) as source:
             print("Verified", source.filename)
-

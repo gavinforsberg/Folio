@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+if os.environ.get("FOLIO_RUNNER") != "github-hosted":
     raise SystemExit("Install and uninstall tests require a disposable hosted runner.")
 
 
@@ -56,4 +56,3 @@ with tempfile.TemporaryDirectory() as temp:
         verify_launch(executable, profile)
     else:
         raise SystemExit("Unsupported host")
-

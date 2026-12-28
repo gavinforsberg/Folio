@@ -69,4 +69,5 @@ jobs:
         with:
           python-version: '3.13'
       - run: python tests/launch.py
-
+        env:
+          FOLIO_RUNNER: ${{ runner.environment }}

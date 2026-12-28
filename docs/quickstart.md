@@ -46,4 +46,3 @@ Folio keeps up to seven daily copies and seven snapshots from before imports. A 
 The library and exports are unencrypted. A backup can contain deleted material. Keep passwords and recovery codes in a dedicated password manager. The JSON library size limit is 32 MiB. External web links open in your default browser when selected.
 
 [Back to the project](../README.md)
-

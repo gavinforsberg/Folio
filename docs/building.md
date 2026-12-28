@@ -42,4 +42,3 @@ Run the checksum command once both files are in `dist/`. [stage.py](../tools/sta
 The build creates unsigned packages. No code signing identity, notarization credentials or automatic publishing token is included.
 
 [Back to the project](../README.md)
-
