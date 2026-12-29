@@ -26,3 +26,26 @@ test('changing a blank document does not change other documents', () => {
   assert.equal(b.steps.length, 0);
   assert.notEqual(a.id, b.id);
 });
+
+test('credential metadata is searchable and linked assets point back to the same login', () => {
+  const state = lib.starter();
+  const assets = state.items.filter((i) => i.type === 'asset').slice(0, 2);
+  const login = {
+    ...lib.blank('credential'),
+    title: 'Hosting',
+    username: 'sample-admin',
+    url: 'https://example.org/',
+    links: assets.map((i) => i.id),
+  };
+  state.items.push(login);
+  assert.equal(Object.hasOwn(login, 'password'), false);
+  assert.deepEqual(lib.find(state, 'sample-admin'), [login]);
+  assert.deepEqual(lib.find(state, 'example.org'), [login]);
+  assert.deepEqual(lib.related(state, login), assets);
+  assert.ok(assets.every((asset) => lib.related(state, asset).includes(login)));
+  lib.keepExample(state, assets[0]);
+  assert.deepEqual(lib.related(state, login), assets);
+  lib.remove(state, new Set([assets[0].id]));
+  assert.deepEqual(login.links, [assets[1].id]);
+  assert.equal(lib.validCredentialUrl('https://user:secret@example.org/'), false);
+});

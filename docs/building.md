@@ -10,7 +10,9 @@ npm test
 npm run test:desktop
 ```
 
-Set `FOLIO_SCREENSHOT` to `docs/preview.png` to regenerate the Library screenshot from a temporary example profile. For a local development run use `npm start`. Set `FOLIO_TEST_DIR` to an empty absolute path if you want a separate development profile.
+The storage tests use temporary files and synthetic credentials to exercise migration, password changes, encrypted backups and recovery. The desktop test uses an isolated profile. Set `FOLIO_SCREENSHOT` to `docs/preview.png` to regenerate the Library screenshot.
+
+For a local development run, set `FOLIO_TEST_DIR` to a new, empty absolute directory before `npm start`. Without that override, the development app uses the installed app's data folder. Creating a master password there can migrate a real 1.0 library. Keep profiles, credentials and exports outside the checkout.
 
 ## Package
 
@@ -34,11 +36,21 @@ Run the checksum command once both files are in `dist/`. [stage.py](../tools/sta
 
 ## Release checklist
 
-- Run the tests and inspect the example library on each target platform available.
+- Run the tests on Windows and macOS. Verify a fresh profile reaches password setup before creating `folio.vault`.
+- Use a disposable 1.0 library to check migration, credential links, lock and unlock, and backup import. Verify that a password change updates automatic recovery copies and that an earlier export opens with its original password.
 - Check the installer in a disposable Windows account. Confirm the Start shortcut launches Folio and that removal leaves the data folder intact.
 - On a Mac, open the ZIP in Finder and verify the app starts. Inspect the executable with `lipo -archs Folio.app/Contents/MacOS/Folio`.
 - Review `dist/SHA256SUMS.txt`, tag the source commit and attach the two packages and checksum file to the corresponding release. Source archives are supplied by GitHub.
 
 The build creates unsigned packages. No code signing identity, notarization credentials or automatic publishing token is included.
+
+## Windows signing and SmartScreen
+
+Folio 1.1.0 uses an unsigned installer. Vault encryption protects personal data. Windows checks the reputation and publisher of the downloaded program separately.
+
+- **For direct GitHub downloads**, obtain a public-trust code-signing identity such as Azure Artifact Signing. Keep the same publisher identity across releases. Sign and timestamp the app executable before packaging. Configure Inno Setup to sign the uninstaller and installer, then verify the signatures before generating the release checksums. Keep signing access restricted to the release process.
+- **For installation without a SmartScreen download prompt**, package the app as MSIX, complete Microsoft Store certification and install it through the Store. Store delivery applies to those installations only.
+
+Microsoft says even newly signed downloads can trigger warnings, including those signed with an EV certificate. See [SmartScreen reputation for app developers](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) and [code signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options).
 
 [Back to the project](../README.md)

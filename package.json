@@ -2,7 +2,7 @@
   "name": "folio-knowledge",
   "productName": "Folio",
   "description": "A personal, offline library for documentation, assets and checklists.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "gavinforsberg",
   "private": true,
   "license": "UNLICENSED",

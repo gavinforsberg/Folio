@@ -6,6 +6,7 @@ const library = (() => {
     article: { name: 'Article', icon: 'file-text', help: 'Write notes or a how-to guide' },
     asset: { name: 'Asset', icon: 'monitor', help: 'Record equipment and its details' },
     checklist: { name: 'Checklist', icon: 'square-check-big', help: 'Track a repeatable process' },
+    credential: { name: 'Credential', icon: 'key-round', help: 'Save a login and link it to assets' },
   };
   const colors = ['#427cf4', '#9465de', '#18a880', '#ed9340', '#e45d79', '#677383', '#21a4c3'];
   const covers = ['alpine', 'desert', 'forest'];
@@ -25,7 +26,8 @@ const library = (() => {
       steps: [],
       fields: [],
       links: [],
-      cover: covers[Object.keys(types).indexOf(type)],
+      cover: covers[Object.keys(types).indexOf(type) % covers.length],
+      ...(type === 'credential' ? { username: '', url: '' } : {}),
     };
   }
 
@@ -195,7 +197,7 @@ const library = (() => {
         'Getting started with Folio',
         4,
         5800,
-        'Choose **New document** for an article, or use the arrow beside it to add an asset or checklist.\n\n## Organize your library\nCreate a collection with the plus next to Collections. Star a document to keep it on the Library page. Edit its cover to pick a different landscape.\n\n## Find and connect\nUse the search box for titles, text, tags, steps or fields. In the editor, choose **Related documents** to connect a guide to the equipment it describes.\n\n## Start fresh\nOpen **Settings** to remove the unedited examples. Edits to a sample turn it into your own document. You can also export a complete JSON backup there.\n\n> Folio stores unencrypted files on this device. Keep passwords in your password manager.',
+        'Choose **New document** for an article, or use the arrow beside it to add an asset, checklist or credential.\n\n## Organize your library\nCreate a collection with the plus next to Collections. Star a document to keep it on the Library page. Edit its cover to pick a different landscape.\n\n## Find and connect\nUse the search box for titles, text, tags, steps or fields. In the editor, choose **Related documents** to connect a guide to the equipment it describes.\n\n## Store a login\nOpen an asset and choose **Add credential** to link a new login. The password stays hidden until you reveal it. Keep passwords in the password field, since other fields are searchable.\n\n## Start fresh\nOpen **Settings** to remove the unedited examples. Edits to a sample turn it into your own document. You can also export an encrypted backup there.\n\n> Keep your master password in a safe place. You need it to open your library and its backups.',
         ['folio', 'guide']
       ),
       example(
@@ -241,11 +243,27 @@ const library = (() => {
     for (const item of state.items) item.links = item.links.filter((id) => !ids.has(id));
   }
   function keepExample(state, item) {
-    if (!item.id.startsWith('sample-')) return;
+    if (item.type === 'credential' || !item.id.startsWith('sample-')) return;
     const oldId = item.id;
     item.id = crypto.randomUUID();
     for (const other of state.items) {
       other.links = other.links.map((id) => (id === oldId ? item.id : id));
+    }
+  }
+  function validCredentialUrl(text) {
+    if (!text) return true;
+    try {
+      const url = new URL(text);
+      return (
+        /^https?:\/\/[^/]/i.test(text) &&
+        !/[\x00-\x20\\]/.test(text) &&
+        !url.username &&
+        !url.password &&
+        !!url.hostname &&
+        text.length <= 4096
+      );
+    } catch {
+      return false;
     }
   }
   function find(state, query) {
@@ -257,6 +275,8 @@ const library = (() => {
         const haystack = [
           item.title,
           item.body,
+          item.username,
+          item.url,
           folders.get(item.collectionId),
           ...item.tags,
           ...item.fields.flatMap((f) => [f.label, f.value]),
@@ -274,6 +294,17 @@ const library = (() => {
       );
   }
 
-  return { types, colors, covers, blank, starter, find, related, remove, keepExample };
+  return {
+    types,
+    colors,
+    covers,
+    blank,
+    starter,
+    find,
+    related,
+    remove,
+    keepExample,
+    validCredentialUrl,
+  };
 })();
 if (typeof module !== 'undefined') module.exports = library;

@@ -10,3 +10,6 @@ Thumbs.db
 .env*
 
 __pycache__/
+*.vault
+*.folio
+.folio-version

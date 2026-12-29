@@ -5,15 +5,37 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { FolioError, openStore, readBackup, validate } = require('../storage.cjs');
+const { DatabaseSync } = require('node:sqlite');
+const { openStore } = require('../storage.cjs');
+const { FolioError, validate } = require('../validation.cjs');
 
-function tempFolder(t, close = () => {}) {
+const master = 'Sample vault passphrase 813#';
+const nextMaster = 'A second sample phrase! 473';
+const secret = 'Fixture value 🔐 not an account';
+
+function sandbox(t, clock) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-test-'));
+  const stores = new Set();
+  function open() {
+    const store = openStore(folder, clock);
+    stores.add(store);
+    return store;
+  }
   t.after(() => {
-    close();
-    fs.rmSync(folder, { recursive: true, force: true });
+    try {
+      for (const store of stores) store.close();
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true, maxRetries: 4 });
+    }
   });
-  return folder;
+  return {
+    folder,
+    open,
+    vault: path.join(folder, 'folio.vault'),
+    backups: path.join(folder, 'Backups'),
+    legacy: path.join(folder, 'folio.sqlite3'),
+    exportFile: path.join(folder, 'portable.folio'),
+  };
 }
 
 function sample(title = 'Storage & backups') {
@@ -60,32 +82,237 @@ function sample(title = 'Storage & backups') {
   };
 }
 
-test('first launch, SQLite reopen and portable export round trip', (t) => {
-  const folder = tempFolder(t, () => reopened.close());
-  const backup = path.join(folder, 'portable.json');
-  const initial = openStore(folder);
-  assert.throws(() => initial.save(sample()), FolioError);
-  assert.equal(initial.load(), null);
-  assert.throws(() => initial.exportBackup(backup), FolioError);
+function withCredential() {
+  const data = sample();
+  data.items.push({
+    ...data.items[0],
+    id: 'router-login',
+    type: 'credential',
+    title: 'Router admin account',
+    username: 'demo-user@example.org',
+    url: 'https://gateway.example.org',
+    links: ['device'],
+  });
+  return data;
+}
+
+function addCredential(store) {
+  store.save(withCredential(), { secretUpdate: { id: 'router-login', password: secret } });
+}
+
+function makeLegacy(file, state) {
+  const db = new DatabaseSync(file);
+  try {
+    db.exec(`CREATE TABLE library (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      revision INTEGER NOT NULL,
+      document TEXT NOT NULL CHECK (json_valid(document))
+    ) STRICT`);
+    db.prepare('INSERT INTO library VALUES (1,1,?)').run(JSON.stringify(state));
+  } finally {
+    db.close();
+  }
+}
+
+function checkFiles(folder, markers) {
+  for (const name of fs.readdirSync(folder, { recursive: true })) {
+    const entry = path.join(folder, name);
+    if (!fs.statSync(entry).isFile()) continue;
+    assert.ok(!name.endsWith('.tmp'), 'Unexpected temporary file ' + name);
+    const data = fs.readFileSync(entry);
+    for (const marker of markers) {
+      assert.equal(data.includes(marker), false, 'Plaintext in ' + name);
+    }
+  }
+}
+
+test('a new vault requires setup and reopening requires the original password', async (t) => {
+  const { open, exportFile, vault } = sandbox(t);
+  const initial = open();
+  assert.equal(initial.status(), 'new');
+  assert.throws(() => initial.save(sample()));
+  assert.throws(() => initial.exportBackup(exportFile));
+  await assert.rejects(async () => initial.setup(''));
+  assert.equal(initial.status(), 'new');
+  await initial.setup(master);
+  assert.equal(initial.status(), 'open');
   initial.save(sample());
   initial.close();
-  const reopened = openStore(folder);
+  const before = fs.readFileSync(vault);
+  const reopened = open();
+  assert.equal(reopened.status(), 'locked');
+  await assert.rejects(async () => reopened.setup(nextMaster));
+  await assert.rejects(async () => reopened.unlock(nextMaster));
+  assert.equal(reopened.status(), 'locked');
+  assert.deepEqual(fs.readFileSync(vault), before);
+  assert.deepEqual(await reopened.unlock(master), sample());
   assert.deepEqual(reopened.load(), sample());
-  assert.throws(() => reopened.exportBackup(path.join(folder, 'folio.sqlite3')), FolioError);
-  reopened.exportBackup(backup);
-  assert.deepEqual(readBackup(backup), sample());
-  reopened.save(sample('Revised'));
-  reopened.exportBackup(backup);
-  assert.deepEqual(readBackup(backup), sample('Revised'));
-  assert.equal(
-    fs.readdirSync(folder).some((f) => f.endsWith('.tmp')),
-    false
-  );
+  assert.throws(() => reopened.exportBackup(path.join(path.dirname(vault), 'export.json')));
 });
 
-test('invalid records, references and future format versions do not replace current data', (t) => {
-  const store = openStore(tempFolder(t, () => store.close()));
-  store.load();
+test('credentials survive metadata edits and trash, but a purge removes the password', async (t) => {
+  const { open, folder, exportFile } = sandbox(t);
+  const store = open();
+  await store.setup(master);
+  assert.throws(() => store.save(withCredential()));
+  addCredential(store);
+  assert.deepEqual(store.load(), withCredential());
+  assert.equal(store.reveal('router-login'), secret);
+  assert.throws(() => store.reveal('device'));
+  const edited = withCredential();
+  const entry = edited.items.at(-1);
+  entry.username = 'renamed@example.org';
+  store.save(edited);
+  assert.equal(store.reveal(entry.id), secret);
+  store.exportBackup(exportFile);
+  const newSecret = 'Second fictional value 243!';
+  store.save(edited, { secretUpdate: { id: entry.id, password: newSecret } });
+  assert.equal(store.reveal(entry.id), newSecret);
+  entry.deletedAt = entry.updatedAt;
+  store.save(edited);
+  entry.deletedAt = null;
+  store.save(edited);
+  assert.equal(store.reveal(entry.id), newSecret);
+  store.close();
+  assert.throws(() => store.reveal(entry.id));
+  assert.throws(() => store.load());
+  assert.throws(() => store.save(edited));
+  assert.throws(() => store.exportBackup(exportFile));
+  const reopened = open();
+  assert.deepEqual(await reopened.unlock(master), edited);
+  assert.equal(reopened.reveal(entry.id), newSecret);
+  reopened.save(sample());
+  assert.throws(() => reopened.reveal(entry.id));
+  assert.throws(() => reopened.save(withCredential()));
+  checkFiles(folder, [master, secret, newSecret, entry.title, entry.url, entry.username, 'Home lab']);
+});
+
+test('a backup imports across different master passwords and preserves the destination recovery copy', async (t) => {
+  const source = sandbox(t);
+  const from = source.open();
+  await from.setup(master);
+  addCredential(from);
+  from.exportBackup(source.exportFile);
+  from.close();
+
+  const { open, folder, backups } = sandbox(t);
+  const to = open();
+  await to.setup(nextMaster);
+  to.save(sample('Previous notes'));
+  await assert.rejects(async () => to.readBackup(source.exportFile, nextMaster));
+  const replacement = await to.readBackup(source.exportFile, master);
+  assert.deepEqual(replacement.state, withCredential());
+  assert.equal(replacement.secrets['router-login'], secret);
+  to.save(replacement.state, { importing: true, secrets: replacement.secrets });
+  const previous = fs.readdirSync(backups).find((name) => name.startsWith('before-import-'));
+  assert.ok(previous.endsWith('.folio'));
+  const snapshot = await to.readBackup(path.join(backups, previous), nextMaster);
+  assert.deepEqual(snapshot.state, sample('Previous notes'));
+  to.close();
+  const restored = open();
+  assert.deepEqual(await restored.unlock(nextMaster), withCredential());
+  assert.equal(restored.reveal('router-login'), secret);
+  checkFiles(folder, [master, nextMaster, secret, 'Previous notes', 'Router admin account']);
+});
+
+test('password rotation verifies the current password and leaves earlier exports usable', async (t) => {
+  const { open, vault, exportFile, folder } = sandbox(t);
+  const store = open();
+  await store.setup(master);
+  addCredential(store);
+  store.exportBackup(exportFile);
+  const original = fs.readFileSync(vault);
+  await assert.rejects(async () => store.changePassword(nextMaster, nextMaster));
+  assert.deepEqual(fs.readFileSync(vault), original);
+  await store.changePassword(master, nextMaster);
+  store.close();
+  assert.ok(!fs.readFileSync(vault).equals(original));
+  const reopened = open();
+  await assert.rejects(async () => reopened.unlock(master));
+  assert.deepEqual(await reopened.unlock(nextMaster), withCredential());
+  assert.equal(reopened.reveal('router-login'), secret);
+  const previous = await reopened.readBackup(exportFile, master);
+  assert.equal(previous.secrets['router-login'], secret);
+  checkFiles(folder, [master, nextMaster, secret, 'Run a test restore.']);
+});
+
+test('a damaged vault or backup fails closed without replacing saved data', async (t) => {
+  const { open, vault, exportFile } = sandbox(t);
+  const store = open();
+  await store.setup(master);
+  store.save(sample());
+  store.exportBackup(exportFile);
+  function damaged(file) {
+    const bytes = fs.readFileSync(file);
+    bytes[bytes.length - 1] ^= 1;
+    fs.writeFileSync(file, bytes);
+    return bytes;
+  }
+  damaged(exportFile);
+  await assert.rejects(async () => store.readBackup(exportFile, master));
+  assert.deepEqual(store.load(), sample());
+  store.close();
+  const bytes = damaged(vault);
+  const reopened = open();
+  await assert.rejects(async () => reopened.unlock(master));
+  assert.equal(reopened.status(), 'locked');
+  assert.deepEqual(fs.readFileSync(vault), bytes);
+});
+
+test('setup converts the v1 database and recognizable recovery files and keeps unrelated JSON', async (t) => {
+  const { open, folder, legacy, backups } = sandbox(t, () => new Date(2026, 1, 2, 12));
+  makeLegacy(legacy, sample('Legacy data'));
+  fs.mkdirSync(backups);
+  const previous = ['daily-2026-01-31', 'before-import-2026-01-29T17-55-22.001Z'];
+  for (const stem of previous) {
+    fs.writeFileSync(path.join(backups, stem + '.json'), JSON.stringify(sample('Prior ' + stem)));
+  }
+  const unrelated = path.join(backups, 'personal.json');
+  fs.writeFileSync(unrelated, '{"other":42}');
+  const store = open();
+  assert.equal(store.status(), 'legacy');
+  assert.deepEqual(await store.setup(master), sample('Legacy data'));
+  assert.equal(fs.existsSync(legacy), false);
+  for (const stem of previous) {
+    assert.equal(fs.existsSync(path.join(backups, stem + '.json')), false);
+    const snapshot = await store.readBackup(path.join(backups, stem + '.folio'), master);
+    assert.deepEqual(snapshot.state, sample('Prior ' + stem));
+  }
+  assert.equal(fs.readFileSync(unrelated, 'utf8'), '{"other":42}');
+  store.close();
+  assert.deepEqual(await open().unlock(master), sample('Legacy data'));
+  checkFiles(folder, [master, 'Legacy data', 'Prior daily-', 'Prior before-import-', 'Home lab']);
+});
+
+test('an invalid old library survives a refused migration', async (t) => {
+  const { open, legacy, vault } = sandbox(t);
+  makeLegacy(legacy, { version: 1, items: 'invalid' });
+  const original = fs.readFileSync(legacy);
+  const store = open();
+  await assert.rejects(async () => store.setup(master));
+  assert.deepEqual(fs.readFileSync(legacy), original);
+  assert.equal(fs.existsSync(vault), false);
+});
+
+test('credential metadata excludes inline passwords, invalid URLs and sample IDs', () => {
+  const data = withCredential();
+  assert.deepEqual(validate(data), data);
+  for (const invalid of [
+    { password: secret },
+    { username: 123 },
+    { url: 'https://login:password@example.org' },
+    { url: 'file:///notes' },
+    { id: 'sample-credential' },
+  ]) {
+    const changed = structuredClone(data);
+    Object.assign(changed.items.at(-1), invalid);
+    assert.throws(() => validate(changed), FolioError);
+  }
+});
+
+test('invalid records, references and future format versions do not replace current data', async (t) => {
+  const store = sandbox(t).open();
+  await store.setup(master);
   store.save(sample());
   for (const change of [
     (data) => {
@@ -133,33 +360,31 @@ test('invalid records, references and future format versions do not replace curr
   assert.throws(() => validate(null), FolioError);
 });
 
-test('backup reader rejects malformed, oversized and unsupported input', (t) => {
-  const file = path.join(tempFolder(t), 'input.json');
+test('legacy backup import checks the schema, size and syntax', async (t) => {
+  const { open, folder } = sandbox(t);
+  const store = open();
+  await store.setup(master);
+  const file = path.join(folder, 'input.json');
   fs.writeFileSync(file, '{');
-  assert.throws(() => readBackup(file), /invalid JSON/);
+  await assert.rejects(async () => store.readBackup(file), FolioError);
   fs.writeFileSync(file, '{}');
-  assert.throws(() => readBackup(file), /version 1/);
+  await assert.rejects(async () => store.readBackup(file), FolioError);
   fs.writeFileSync(file, '\uFEFF' + JSON.stringify(sample()));
-  assert.deepEqual(readBackup(file), sample());
+  assert.deepEqual((await store.readBackup(file)).state, sample());
   fs.truncateSync(file, 32 * 1024 * 1024 + 1);
-  assert.throws(() => readBackup(file), /32 MB/);
+  await assert.rejects(async () => store.readBackup(file), FolioError);
 });
 
-test('an import snapshots the previous library and a failed snapshot cancels replacement', (t) => {
-  const folder = tempFolder(t, () => store.close());
-  const backups = path.join(folder, 'Backups');
-  const store = openStore(folder);
-  store.load();
+test('a failed recovery snapshot cancels import', async (t) => {
+  const { open, folder, backups } = sandbox(t);
+  const store = open();
+  await store.setup(master);
   store.save(sample('Previous'));
-  store.save(sample('New'), { importing: true });
-  assert.deepEqual(store.load(), sample('New'));
-  const previous = fs.readdirSync(backups).find((name) => name.startsWith('before-import-'));
-  assert.deepEqual(readBackup(path.join(backups, previous)), sample('Previous'));
   fs.renameSync(backups, path.join(folder, 'Old'));
   fs.writeFileSync(backups, 'occupied');
   try {
-    assert.throws(() => store.save(sample('Rejected'), { importing: true }));
-    assert.deepEqual(store.load(), sample('New'));
+    assert.throws(() => store.save(sample('Rejected'), { importing: true, secrets: {} }));
+    assert.deepEqual(store.load(), sample('Previous'));
   } finally {
     fs.unlinkSync(backups);
     fs.renameSync(path.join(folder, 'Old'), backups);
@@ -168,16 +393,15 @@ test('an import snapshots the previous library and a failed snapshot cancels rep
   assert.deepEqual(store.load(), sample('Resumed'));
 });
 
-test('retention rotates daily and pre-import snapshots separately and keeps user files', (t) => {
-  const folder = tempFolder(t);
-  const backups = path.join(folder, 'Backups');
+test('retention rotates daily and pre-import snapshots separately and keeps user files', async (t) => {
   let day = 1;
-  const store = openStore(folder, () => new Date(2026, 0, day, 12));
-  store.load();
+  const { open, backups } = sandbox(t, () => new Date(2026, 0, day, 12));
+  const store = open();
+  await store.setup(master);
   store.save(sample('First'));
-  store.exportBackup(path.join(backups, 'daily-personal.json'));
+  store.exportBackup(path.join(backups, 'daily-personal.folio'));
   for (day = 2; day <= 10; day++) {
-    store.save(sample(String(day)), { importing: true });
+    store.save(sample(String(day)), { importing: true, secrets: {} });
   }
   store.save(sample('Before closing'));
   store.save(sample('Last'));
@@ -185,23 +409,84 @@ test('retention rotates daily and pre-import snapshots separately and keeps user
   const names = fs.readdirSync(backups);
   assert.equal(names.filter((name) => name.startsWith('before-import-')).length, 7);
   assert.equal(names.length, 15);
-  assert.deepEqual(readBackup(path.join(backups, 'daily-personal.json')), sample('First'));
-  assert.deepEqual(readBackup(path.join(backups, 'daily-2026-01-10.json')), sample('10'));
-  assert.deepEqual(readBackup(path.join(backups, 'daily-2026-01-11.json')), sample('Last'));
+  const reopened = open();
+  await reopened.unlock(master);
+  for (const [name, title] of [
+    ['personal', 'First'],
+    ['2026-01-10', '10'],
+    ['2026-01-11', 'Last'],
+  ]) {
+    const backup = await reopened.readBackup(path.join(backups, 'daily-' + name + '.folio'), master);
+    assert.deepEqual(backup.state, sample(title));
+  }
 });
 
-test('a stale connection cannot overwrite a newer revision', (t) => {
-  const folder = tempFolder(t, () => {
-    a.close();
-    b.close();
-  });
-  const a = openStore(folder);
-  const b = openStore(folder);
-  a.load();
-  b.load();
+test('a stale connection cannot overwrite a newer revision', async (t) => {
+  const { open } = sandbox(t);
+  const a = open();
+  await a.setup(master);
+  a.save(sample('Initial'));
+  const b = open();
+  await b.unlock(master);
   a.save(sample('Latest'));
-  assert.throws(() => b.save(sample('Stale')), /another window/);
-  assert.deepEqual(b.load(), sample('Latest'));
-  b.save(sample('Another edit'));
-  assert.deepEqual(a.load(), sample('Another edit'));
+  assert.throws(() => b.save(sample('Stale')), FolioError);
+  b.close();
+  a.close();
+  assert.deepEqual(await open().unlock(master), sample('Latest'));
+});
+
+test('recreating a missing vault preserves the only daily backup', async (t) => {
+  const { open, backups, vault } = sandbox(t);
+  const first = open();
+  await first.setup(master);
+  addCredential(first);
+  first.close();
+  fs.renameSync(vault, vault + '.missing');
+  const replacement = open();
+  assert.equal(replacement.status(), 'recovery');
+  await replacement.setup(nextMaster);
+  replacement.save(sample());
+  const archive = fs.readdirSync(backups).find((n) => n.startsWith('Previous-'));
+  const dir = path.join(backups, archive);
+  const old = await replacement.readBackup(path.join(dir, fs.readdirSync(dir)[0]), master);
+  assert.equal(old.secrets['router-login'], secret);
+  assert.deepEqual(old.state, withCredential());
+});
+
+test('a failed final rotation rename resumes with the new password', async (t) => {
+  const { open, backups } = sandbox(t);
+  const store = open();
+  await store.setup(master);
+  addCredential(store);
+  const rename = fs.renameSync;
+  const fault = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (path.basename(from).startsWith('.rotate-')) throw new Error('simulated interruption');
+    return rename(from, to);
+  });
+  await assert.rejects(store.changePassword(master, nextMaster), /Reopen Folio/);
+  assert.equal(store.status(), 'locked');
+  fault.mock.restore();
+  const resumed = open();
+  assert.deepEqual(await resumed.unlock(nextMaster), withCredential());
+  const snapshot = path.join(
+    backups,
+    fs.readdirSync(backups).find((n) => n.startsWith('daily-'))
+  );
+  assert.equal((await resumed.readBackup(snapshot, nextMaster)).secrets['router-login'], secret);
+  await assert.rejects(resumed.readBackup(snapshot, master));
+});
+
+test('draft ciphertext is separate from exports and cannot be read until unlocked', async (t) => {
+  const { open, exportFile } = sandbox(t);
+  const store = open();
+  await store.setup(master);
+  store.save(sample());
+  const draft = store.sealDraft({ password: secret });
+  assert.equal(draft.includes(secret), false);
+  store.close();
+  assert.throws(() => store.openDraft(draft));
+  await store.unlock(master);
+  assert.equal(store.openDraft(draft).password, secret);
+  fs.writeFileSync(exportFile, draft);
+  await assert.rejects(store.readBackup(exportFile, master));
 });

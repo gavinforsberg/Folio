@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -10,6 +9,8 @@ import time
 
 if os.environ.get("FOLIO_RUNNER") != "github-hosted":
     raise SystemExit("Install and uninstall tests require a disposable hosted runner.")
+
+VERSION = json.loads(Path("package.json").read_text(encoding="utf-8"))["version"]
 
 
 def verify_launch(binary, profile):
@@ -19,19 +20,16 @@ def verify_launch(binary, profile):
         for _ in range(80):
             if app.poll() is not None:
                 raise RuntimeError(f"Folio exited early with {app.returncode}")
-            db = profile / "folio.sqlite3"
-            if db.is_file():
-                try:
-                    with sqlite3.connect(db) as connection:
-                        row = connection.execute("SELECT document FROM library").fetchone()
-                except sqlite3.OperationalError:
-                    row = None
-                if row and len(json.loads(row[0])["items"]) == 12:
-                    connection.close()
-                    print("Packaged Folio initialized the example library")
-                    return
+            # The status request from the renderer records a non-sensitive
+            # version marker. First launch must wait for password setup.
+            marker = profile / ".folio-version"
+            if marker.is_file() and marker.read_text().strip() == VERSION:
+                assert not (profile / "folio.sqlite3").exists()
+                assert not (profile / "folio.vault").exists()
+                print("Packaged Folio reached password setup without writing a library")
+                return
             time.sleep(0.5)
-        raise RuntimeError("Folio did not finish initializing the library")
+        raise RuntimeError("Folio did not reach password setup")
     finally:
         if app.poll() is None:
             app.terminate()
@@ -48,7 +46,7 @@ with tempfile.TemporaryDirectory() as temp:
         verify_launch(folder / "Folio.exe", profile)
         subprocess.run([folder / "unins000.exe", *silent], check=True)
         assert not (folder / "Folio.exe").exists()
-        assert (profile / "folio.sqlite3").exists()
+        assert (profile / ".folio-version").exists()
     elif sys.platform == "darwin":
         subprocess.run(["ditto", "-x", "-k", "dist/Folio-Mac-Universal.zip", work], check=True)
         executable = work / "Folio.app/Contents/MacOS/Folio"

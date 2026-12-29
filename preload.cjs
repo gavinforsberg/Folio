@@ -1,5 +1,4 @@
 'use strict';
-
 const { contextBridge, ipcRenderer } = require('electron');
 
 async function call(method, ...args) {
@@ -9,10 +8,24 @@ async function call(method, ...args) {
 }
 
 contextBridge.exposeInMainWorld('folio', {
+  status: () => call('status'),
+  setup: (password) => call('setup', password),
+  unlock: (password) => call('unlock', password),
+  lock: () => call('lock'),
+  onLock: (callback) => {
+    ipcRenderer.on('folio:will-lock', () => callback());
+  },
+  finishLock: (snapshot) => call('finishLock', snapshot),
+  takeDraft: () => call('takeDraft'),
+  activity: () => call('activity'),
+  changePassword: (previous, next) => call('changePassword', previous, next),
   load: () => call('load'),
-  save: (state) => call('save', state),
+  save: (state, secretUpdate) => call('save', state, secretUpdate),
+  generatePassword: () => call('generatePassword'),
+  copyCredential: (id, field) => call('copyCredential', id, field),
+  reveal: (id) => call('reveal', id),
   exportBackup: () => call('exportBackup'),
-  importBackup: () => call('importBackup'),
+  importBackup: (password) => call('importBackup', password),
   showFolder: () => call('showFolder'),
   openURL: (url) => call('openURL', url),
 });

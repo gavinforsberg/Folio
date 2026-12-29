@@ -20,23 +20,56 @@ function launch() {
       env,
       stdio: 'inherit',
       windowsHide: true,
-      timeout: 60000,
+      timeout: 90000,
     });
     if (result.error) throw result.error;
     const report = path.join(profile, 'result.txt');
     const message = fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : 'No desktop test report';
     assert.equal(result.status, 0, message);
     assert.equal(message, 'ok');
-    console.log('Desktop passed: launch, article creation, reload, export, import and recovery.');
+    console.log(
+      'Desktop passed: password setup, linked credentials, locking, encrypted backups and recovery.'
+    );
   } finally {
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
   }
 }
 
 async function run(app, profile) {
-  const { dialog, shell } = require('electron');
-  const exported = path.join(profile, 'export.json');
-  const incoming = path.join(profile, 'incoming.json');
+  const { dialog, shell, clipboard, powerMonitor } = require('electron');
+  // Keep the real operating system clipboard completely out of the test.
+  let copied = '';
+  clipboard.writeText = (value) => {
+    copied = value;
+  };
+  clipboard.readText = () => copied;
+  clipboard.clear = () => {
+    copied = '';
+  };
+  const exported = path.join(profile, 'export.folio');
+  const incoming = path.join(profile, 'incoming.folio');
+  const master = 'Fictional Folio master 2026!';
+  const wrong = 'Different synthetic phrase 456!';
+  const fixture = {
+    title: 'Test storage account',
+    username: 'offline-fixture@example.org',
+    url: 'https://fixture.example.org/',
+    password: 'Test only! <&> "unpublished" 470',
+  };
+  const article = { title: 'Desktop test & notes', body: '## Restore\n\nTest a **portable** backup.' };
+  function assertProtected(file) {
+    const bytes = fs.readFileSync(file);
+    assert.ok(bytes.length > 0);
+    for (const value of [master, fixture.username, fixture.password, fixture.title, article.title]) {
+      for (const encoding of ['utf8', 'utf16le']) {
+        assert.equal(
+          bytes.includes(Buffer.from(value, encoding)),
+          false,
+          'Plaintext in ' + path.basename(file)
+        );
+      }
+    }
+  }
   const errors = [];
   const urls = [];
   let confirmImport = false;
@@ -65,6 +98,24 @@ async function run(app, profile) {
   const evaluate = (fn, input) =>
     page.executeJavaScript('(' + fn + ')(' + JSON.stringify(input) + ')', true);
   const load = () => evaluate(() => window.folio.load());
+  const click = (selector) => evaluate((s) => document.querySelector(s).click(), selector);
+  const fill = (values) =>
+    evaluate((entries) => {
+      for (const [id, value] of Object.entries(entries)) {
+        const field = document.getElementById(id);
+        field.value = value;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }, values);
+  const rejected = async (fn, input) => {
+    await assert.rejects(evaluate(fn, input));
+  };
+  async function enterPassword(initial) {
+    await fill({ 'master-password': master, ...(initial ? { 'master-confirm': master } : {}) });
+    await evaluate(() => document.querySelector('#security-form').requestSubmit());
+    await waitFor(() => !!document.querySelector('#main .favorite-card'), 'starter favorites');
+    assert.equal(await evaluate(() => window.folio.status()), 'open');
+  }
   async function waitFor(condition, description) {
     for (let n = 0; n < 160; n++) {
       if (await evaluate(condition)) return;
@@ -84,7 +135,23 @@ async function run(app, profile) {
   assert.equal(app.getPath('userData'), profile);
   assert.equal(win.isVisible(), false);
   assert.equal(await evaluate(() => typeof require), 'undefined');
-  await waitFor(() => !!document.querySelector('#main .favorite-card'), 'starter favorites');
+  await waitFor(() => !!document.querySelector('#master-confirm'), 'master password setup');
+  if (process.env.FOLIO_SETUP_SCREENSHOT) {
+    await evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await delay(450);
+    fs.writeFileSync(
+      path.resolve(process.env.FOLIO_SETUP_SCREENSHOT),
+      (await page.capturePage()).toPNG()
+    );
+  }
+  assert.equal(await evaluate(() => window.folio.status()), 'new');
+  assert.equal(fs.existsSync(path.join(profile, 'folio.sqlite3')), false);
+  assert.equal(fs.existsSync(path.join(profile, 'folio.vault')), false);
+  await rejected(() => window.folio.load());
+  await enterPassword(true);
+  assertProtected(path.join(profile, 'folio.vault'));
   if (process.env.FOLIO_SCREENSHOT) {
     await evaluate(async () => {
       await document.fonts.ready;
@@ -98,56 +165,146 @@ async function run(app, profile) {
     fs.writeFileSync(target, screenshot.toPNG());
   }
 
-  await evaluate(() => document.querySelector('[data-action=new]').click());
+  await click('[data-action=new]');
   await waitFor(
     () => !!document.querySelector('#title') && !!document.querySelector('#body'),
     'article editor'
   );
-  const article = { title: 'Desktop test & notes', body: '## Restore\n\nTest a **portable** backup.' };
-  await evaluate((input) => {
-    for (const [id, value] of Object.entries(input)) {
-      const field = document.getElementById(id);
-      field.value = value;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    document.querySelector('[data-action=save]').click();
-  }, article);
+  await fill(article);
+  await click('[data-action=save]');
   await waitFor(
     () => !document.querySelector('#title') && document.body.innerText.includes('Desktop test & notes'),
     'saved article'
   );
-  assert.ok(fs.existsSync(path.join(profile, 'folio.sqlite3')));
   await reload();
+  await click('[data-action=open][data-id=sample-nas]');
+  await click('[data-action=add-credential]');
+  await waitFor(() => !!document.querySelector('#password'), 'credential editor');
+  assert.ok(
+    await evaluate(() => document.querySelector('.link-options input[value="sample-nas"]').checked)
+  );
+  await click('[data-action=generate]');
+  await waitFor(() => document.querySelector('#password').value.length >= 16, 'password generation');
+  await fill(fixture);
+  await click('[data-action=save]');
+  await waitFor(() => !!document.querySelector('#secret-value'), 'masked credential');
+  assert.equal(await evaluate(() => document.querySelector('#secret-value').value), '');
+  await click('[data-action=reveal]');
+  await waitFor(() => !!document.querySelector('#secret-value').value, 'explicit password reveal');
+  assert.equal(await evaluate(() => document.querySelector('#secret-value').value), fixture.password);
+  await click('[data-action=reveal]');
+  await waitFor(() => !document.querySelector('#secret-value').value, 'password hidden');
+  await click('.related [data-action=open][data-id=sample-nas]');
+  await click('.linked-credentials [data-action=open]');
+  await click('[data-action=edit]');
+  assert.equal(await evaluate(() => document.querySelector('#password').value), '');
+  await fill({ title: fixture.title + ' (edited)' });
+  await click('[data-action=save]');
+  await waitFor(() => !!document.querySelector('#secret-value'), 'updated credential');
+  const credential = (await load()).items.find((entry) => entry.title === fixture.title + ' (edited)');
+  assert.equal(credential.type, 'credential');
+  assert.equal(credential.username, fixture.username);
+  assert.equal(credential.url, fixture.url);
+  assert.equal(Object.hasOwn(credential, 'password'), false);
+  assert.equal(await evaluate((id) => window.folio.reveal(id), credential.id), fixture.password);
+  await click('[data-action=copy-username]');
+  assert.equal(copied, fixture.username);
+  await click('[data-action=copy-password]');
+  assert.equal(copied, fixture.password);
+
+  const locked = once(page, 'did-finish-load');
+  await click('[data-action=lock]');
+  await locked;
+  assert.equal(copied, '');
+  await waitFor(() => !!document.querySelector('#master-password'), 'locked library');
+  assert.equal(await evaluate(() => window.folio.status()), 'locked');
+  assert.equal(await evaluate(() => !!document.querySelector('#master-confirm')), false);
+  assert.equal(
+    await evaluate((name) => document.body.textContent.includes(name), fixture.username),
+    false
+  );
+  await rejected(() => window.folio.load());
+  await rejected((id) => window.folio.reveal(id), credential.id);
+  await rejected((password) => window.folio.unlock(password), wrong);
+  assert.equal(await evaluate(() => window.folio.status()), 'locked');
+  await enterPassword(false);
   const saved = await load();
+  assert.equal(JSON.stringify(saved).includes(fixture.password), false);
   const item = saved.items.find((entry) => entry.title === article.title);
   assert.equal(item?.type, 'article');
   assert.equal(item.body, article.body);
 
   assert.equal(await evaluate(() => window.folio.exportBackup()), true);
-  assert.deepEqual(JSON.parse(fs.readFileSync(exported, 'utf8')), saved);
-  fs.writeFileSync(incoming, '{}');
-  assert.match(
-    await evaluate(() => window.folio.importBackup().catch((error) => error.message)),
-    /Folio version 1/
-  );
-  const replacement = structuredClone(saved);
-  replacement.items.find((entry) => entry.id === item.id).title = 'Imported from backup';
-  fs.writeFileSync(incoming, JSON.stringify(replacement));
-  assert.equal(await evaluate(() => window.folio.importBackup()), null);
-  assert.deepEqual(await load(), saved);
+  assertProtected(exported);
+  const changed = structuredClone(saved);
+  changed.items.find((entry) => entry.id === item.id).title = 'Changed after export';
+  await evaluate((state) => window.folio.save(state), changed);
+  const restore = (password) => window.folio.importBackup(password);
+  const damaged = fs.readFileSync(exported);
+  damaged[damaged.length - 1] ^= 1;
+  fs.writeFileSync(incoming, damaged);
+  await rejected(restore, master);
+  fs.copyFileSync(exported, incoming);
+  await rejected(restore, wrong);
+  assert.equal(await evaluate(restore, master), null);
+  assert.deepEqual(await load(), changed);
   confirmImport = true;
-  assert.deepEqual(await evaluate(() => window.folio.importBackup()), replacement);
+  assert.deepEqual(await evaluate(restore, master), saved);
   await reload();
-  assert.deepEqual(await load(), replacement);
+  assert.deepEqual(await load(), saved);
+  assert.equal(await evaluate((id) => window.folio.reveal(id), credential.id), fixture.password);
+  assertProtected(path.join(profile, 'folio.vault'));
   const backups = path.join(profile, 'Backups');
-  const recovery = fs.readdirSync(backups).find((file) => file.startsWith('before-import-'));
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(backups, recovery), 'utf8')), saved);
+  const copies = fs.readdirSync(backups);
+  assert.ok(copies.some((name) => name.startsWith('daily-')));
+  const recovery = copies.find((file) => file.startsWith('before-import-'));
+  assert.ok(recovery);
+  for (const name of copies) {
+    assert.equal(path.extname(name), '.folio');
+    assertProtected(path.join(backups, name));
+  }
+  fs.copyFileSync(path.join(backups, recovery), incoming);
+  assert.deepEqual(await evaluate(restore, master), changed);
   assert.match(
     await evaluate(() => window.folio.openURL('file:///example').catch((error) => error.message)),
     /HTTP or HTTPS/
   );
   await evaluate(() => window.folio.openURL('https://example.org/'));
   assert.deepEqual(urls, ['https://example.org/']);
+  await reload();
+  await click('[data-action=new]');
+  await fill({ title: 'Unsaved entry', body: 'Preserve this draft across an OS lock.' });
+  const sessionLocked = once(page, 'did-finish-load');
+  powerMonitor.emit('lock-screen');
+  await sessionLocked;
+  await waitFor(() => !!document.querySelector('#master-password'), 'OS session lock');
+  assert.equal(await evaluate(() => window.folio.status()), 'locked');
+  await fill({ 'master-password': master });
+  await evaluate(() => document.querySelector('#security-form').requestSubmit());
+  await waitFor(
+    () => document.querySelector('#title')?.value === 'Unsaved entry',
+    'encrypted unsaved draft'
+  );
+  assert.equal(
+    await evaluate(() => document.querySelector('#body').value),
+    'Preserve this draft across an OS lock.'
+  );
+  await click('[data-action=back]');
+  await click('[data-action=confirm]');
+  await click('[data-action=settings]');
+  await click('[data-action=change-password]');
+  await fill({ 'current-password': master, 'master-password': wrong, 'master-confirm': wrong });
+  await evaluate(() => document.querySelector('#change-form').requestSubmit());
+  await waitFor(() => !document.querySelector('#dialog').open, 'password change');
+  const secondLock = once(page, 'did-finish-load');
+  powerMonitor.emit('suspend');
+  await secondLock;
+  await waitFor(() => !!document.querySelector('#master-password'), 'suspend lock');
+  await rejected((value) => window.folio.unlock(value), master);
+  await fill({ 'master-password': wrong });
+  await evaluate(() => document.querySelector('#security-form').requestSubmit());
+  await waitFor(() => !!document.querySelector('#main .favorite-card'), 'new master password');
+  assert.equal(await evaluate((id) => window.folio.reveal(id), credential.id), fixture.password);
   app.once('before-quit', (event) => event.preventDefault());
   win.destroy();
   assert.deepEqual(errors, []);

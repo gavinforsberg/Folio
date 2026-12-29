@@ -1,38 +1,43 @@
 # Folio
 
-A personal, offline library for how-to articles, equipment records and repeatable checklists on Windows and macOS.
+An encrypted, offline library for personal documentation, equipment records, credentials and checklists on Windows and macOS.
 
 [![Latest release](https://img.shields.io/github/v/release/gavinforsberg/Folio)](https://github.com/gavinforsberg/Folio/releases/latest)
 [![Desktop](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml/badge.svg)](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml)
 [![Platforms](https://img.shields.io/badge/desktop-Windows%20%7C%20macOS-3167ed)](docs/quickstart.md)
 
-| Folio 1.0.0 | Download | Installation |
+| Folio 1.1.0 | Download | Installation |
 | --- | --- | --- |
-| Windows 11 x64 | [Windows Setup (.exe)](https://github.com/gavinforsberg/Folio/releases/download/v1.0.0/Folio-Windows-x64-Setup.exe) | Run Setup and open **Folio** from Start. |
-| macOS 13+ · Apple silicon and Intel | [Universal Mac app (.zip)](https://github.com/gavinforsberg/Folio/releases/download/v1.0.0/Folio-Mac-Universal.zip) | Open the ZIP, then drag **Folio.app** to **Applications**. |
+| Windows 11 x64 | [Windows Setup (.exe)](https://github.com/gavinforsberg/Folio/releases/download/v1.1.0/Folio-Windows-x64-Setup.exe) | Run Setup and open **Folio** from Start. |
+| macOS 13+ · Apple silicon and Intel | [Universal Mac app (.zip)](https://github.com/gavinforsberg/Folio/releases/download/v1.1.0/Folio-Mac-Universal.zip) | Open the ZIP, then drag **Folio.app** to **Applications**. |
 
-Both downloads lack a publisher signature. The Mac app is unnotarized. Your operating system may warn or prevent launch. Review the [release notes and checksums](https://github.com/gavinforsberg/Folio/releases/tag/v1.0.0) before installing.
+Both downloads lack a publisher signature. The Mac app is unnotarized. Your operating system may warn or prevent launch. Review the [release notes and checksums](https://github.com/gavinforsberg/Folio/releases/tag/v1.1.0) before installing.
 
-See the [Quick Start](docs/quickstart.md) to create your first linked documents, clear the examples or transfer a library.
+See the [Quick Start](docs/quickstart.md) to set up your master password, upgrade from 1.0 or transfer a library. **Folio cannot reset a forgotten master password.** Keep a copy somewhere safe outside Folio.
 
 ## Overview
 
-Start with a piece of equipment, such as your home storage server. Give it fields for its model, location and address. Link it to a guide to your home network and a monthly backup checklist. When you need to restore a file, you can open the server record and follow its links to the procedure.
+Start with a home storage server. Record its model, location and address, then link its login, network guide and monthly backup checklist. When you need to restore a file, you can find the procedure and sign-in details from the server record.
 
 <img src="./docs/preview.png" alt="Folio Library with landscape covers for three favorites, a list of documents and five example collections" width="1000">
 
 - **Articles** support Markdown headings, lists, emphasis, code, quotations, web links and a preview.
 - **Assets** hold custom fields alongside your notes. Search can find a device by an address or model number.
+- **Credentials** store a username, password, login URL and notes. Link a credential to multiple assets and update the password in one place.
 - **Checklists** remember completed steps between sessions. Reset a list when you want to use it again.
 - **The library** supports collections, tags, favorites, recent documents, list and grid views, filters and a recoverable trash folder.
 
-Folio runs locally without an account. The public repository contains the application and fictional examples. Your own library stays in a separate SQLite database on your computer. Files and backups are unencrypted. Keep credentials in a password manager and store exports outside the repository.
+Folio works without an account. Your library and backups stay on your devices. Folio uses scrypt to derive a key from your master password and AES-256-GCM to encrypt and authenticate the vault and backups. The repository contains the application and fictional examples.
+
+Folio has not received an independent security audit. Encryption protects saved data at rest. Someone with access to an unlocked session or a compromised device may still be able to read your records.
 
 ## Status & roadmap
 
-### Folio v1.0.0
+### New in Folio v1.1.0
 
-The first release includes the three document types, two-way navigation between related records, offline search, JSON backup and restore, and automatic recovery copies.
+- Lock manually or let Folio lock after five minutes of inactivity, when the computer locks or when it sleeps.
+- Generate passwords, reveal them briefly or copy them from a linked credential.
+- Convert the 1.0 database and automatic recovery copies to encrypted files. Previously exported JSON files remain unencrypted.
 
 ### Possible next steps
 
@@ -56,7 +61,7 @@ The desktop test uses a throwaway profile and replaces native file dialogs in th
 
 ## Contributing
 
-Include the platform, Folio version and steps to reproduce a problem in [an issue](https://github.com/gavinforsberg/Folio/issues). Use fictional examples. Please keep actual backups, screenshots of personal records and device details out of public issues.
+Include the platform, Folio version and steps to reproduce a problem in [an issue](https://github.com/gavinforsberg/Folio/issues). Use fictional examples. Keep real credentials, vaults, backups and screenshots of personal records out of public issues.
 
 ## Acknowledgments
 

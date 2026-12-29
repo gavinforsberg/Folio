@@ -419,9 +419,20 @@ nav .divider {
 .device {
   margin: 14px 8px 0;
   border-top: 1px solid var(--line);
-  padding: 17px 0 0 5px;
+  padding: 14px 0 0 5px;
   font-size: 12px;
   color: var(--sub);
+}
+.device .icon.i-shield-check {
+  color: #149468;
+}
+.device .secondary {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 530;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
 }
 #workspace {
   flex: 1;
@@ -575,6 +586,10 @@ nav .divider {
   --light: #f2edff;
   --tone: #8654d7;
 }
+.credential {
+  --light: #fff1dc;
+  --tone: #a85a11;
+}
 .checklist {
   --light: #e2f7ef;
   --tone: #11865e;
@@ -661,10 +676,9 @@ nav .divider {
 }
 .doc-row {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(96px, 0.92fr) minmax(
-      102px,
-      0.83fr
-    ) 30px;
+  grid-template-columns:
+    minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(96px, 0.92fr) minmax(102px, 0.83fr)
+    30px;
   gap: 12px;
   align-items: center;
   padding: 0 13px 0 18px;
@@ -1070,6 +1084,77 @@ dialog .end {
   font-weight: 540;
   background: #f7f9fc;
 }
+.login-details div {
+  grid-template-columns: 27% 73%;
+}
+.login-details dt,
+.login-details dd,
+.secret-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.login-details dd {
+  padding: 9px 13px 9px 16px;
+  min-height: 49px;
+}
+.login-details dd span {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+.login-details a {
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
+.login-details input {
+  font-family: ui-monospace, Consolas, monospace;
+  border: 0;
+  padding: 2px 0;
+}
+.login-details input::placeholder {
+  opacity: 1;
+  color: var(--ink);
+  letter-spacing: 1px;
+}
+.linked-credentials .actions {
+  margin-bottom: 12px;
+}
+.linked-credentials h2 {
+  margin: 0;
+}
+.credential-form {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f8f9fc;
+  margin-bottom: 20px;
+  padding: 16px;
+}
+.credential-form .metadata {
+  margin: 0 0 14px;
+}
+.credential-form .secret-row {
+  position: relative;
+  margin-top: 6px;
+}
+.credential-form .secret-row input {
+  padding-right: 43px;
+}
+.credential-form .secret-row .small {
+  position: absolute;
+  right: 126px;
+}
+.credential-form .secondary {
+  height: 41px;
+  width: 112px;
+  flex: none;
+}
+.credential-form p {
+  margin-top: 8px;
+}
+.link-options label .sub {
+  margin-left: auto;
+}
 .tasks,
 .related {
   margin-top: 31px;
@@ -1136,6 +1221,7 @@ progress::-webkit-progress-value {
   margin: 21px 0;
 }
 .metadata label,
+.credential-form > label,
 #folder-form label {
   font-size: 13px;
   color: #525c6a;

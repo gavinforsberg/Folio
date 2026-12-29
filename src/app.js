@@ -15,7 +15,7 @@ const act = (action, label, content, cls = '', id = '') =>
 const small = (action, label, name, id, cls = '') =>
   act(action, label, icon(name, 17), 'small ' + cls, id);
 const typeIcon = (type) => `<span class="type-icon ${type}">${icon(types[type].icon, 18)}</span>`;
-const itemById = (id) => state.items.find((i) => i.id === id);
+const itemById = (id) => state?.items.find((i) => i.id === id);
 const collection = (id) => state.collections.find((c) => c.id === id);
 const colorClass = (c) => 'color-' + Math.max(0, colors.indexOf(c?.color));
 const folder = (c) => `<span class="folder ${colorClass(c)}">${icon('folder', 17)}</span>`;
@@ -77,14 +77,14 @@ function fail(e) {
 }
 
 // Commit to disk before changing the current view. A failed save keeps the form intact.
-async function change(mutate, after) {
+async function change(mutate, after, secretUpdate = undefined) {
   if (saving) return;
   saving = true;
   main.inert = true;
   const copy = structuredClone(state);
   try {
     mutate(copy);
-    await api.save(copy);
+    await api.save(copy, secretUpdate);
     state = copy;
     after();
   } catch (e) {
@@ -110,6 +110,7 @@ function sidebar() {
     ${nav('library', 'Library', 'library-big')}
     ${nav('favorites', 'Favorites', 'star')}
     ${nav('recent', 'Recent', 'clock-3')}
+    ${nav('credentials', 'Credentials', 'key-round')}
     <div class="divider"></div>
     <div class="nav-heading">Collections ${small('add-folder', 'New collection', 'plus')}</div>
     ${state.collections
@@ -126,7 +127,7 @@ function sidebar() {
     <div class="bottom">
     ${nav('trash', 'Trash', 'trash-2')}
     ${act('settings', 'Settings', icon('settings', 19) + 'Settings', 'nav')}
-    <div class="device">${icon('hard-drive', 16)} Stored on this device</div>
+    <div class="device">${icon('shield-check', 17)} Encrypted ${act('lock', 'Lock Folio', icon('lock-keyhole', 14) + 'Lock', 'secondary')}</div>
     </div>`;
 }
 
@@ -148,6 +149,7 @@ function back() {
   render(route.scroll || 0);
 }
 function render(scroll = 0) {
+  hideCredential();
   menu.hidden = true;
   if (dialog.open) dialog.close();
   if (
@@ -201,6 +203,9 @@ function row(i) {
 function visibleItems() {
   let items = active();
   switch (route.page) {
+    case 'credentials':
+      items = items.filter((i) => i.type === 'credential');
+      break;
     case 'favorites':
       items = items.filter((i) => i.favorite);
       break;
@@ -232,13 +237,17 @@ function dashboard() {
     library: 'Library',
     favorites: 'Favorites',
     recent: 'Recent',
+    credentials: 'Credentials',
     trash: 'Trash',
     collection: collection(route.id)?.name,
     search: 'Search results',
   };
   const items = visibleItems();
   const favs = home ? active().filter((i) => i.favorite) : [];
-  const create = `<div class="split">
+  const create =
+    page === 'credentials'
+      ? act('new', 'New credential', icon('plus', 18) + 'New credential', 'primary', 'credential')
+      : `<div class="split">
     ${act('new', 'New document', icon('plus', 18) + 'New document', 'primary')}
     ${act('new-menu', 'Choose document type', icon('chevron-down', 16), 'primary')}
     </div>`;
@@ -247,6 +256,7 @@ function dashboard() {
     {
       trash: 'Trash is empty',
       favorites: 'Star a document to see it here',
+      credentials: 'Save a login here or add one from an asset',
       recent: 'Documents you open will appear here',
       search: 'No matching documents',
     }[page] || 'No documents yet';
@@ -267,9 +277,9 @@ function dashboard() {
         : ''
     }
     <section>
-    <div class="section-title controls"><h2 class="clip">${page === 'search' ? '“' + esc(route.search) + '”' : page === 'recent' ? 'Recently opened' : home ? 'All documents' : 'Documents'}</h2>
+    <div class="section-title controls"><h2 class="clip">${page === 'search' ? '“' + esc(route.search) + '”' : page === 'recent' ? 'Recently opened' : page === 'credentials' ? 'Saved logins' : home ? 'All documents' : 'Documents'}</h2>
     <span class="count">${items.length}</span><div class="spacer"></div>
-    ${act('filter', 'Filter', icon('list-filter', 16) + 'Filter', 'secondary ' + (filtered ? 'selected' : ''))}
+    ${page === 'credentials' ? '' : act('filter', 'Filter', icon('list-filter', 16) + 'Filter', 'secondary ' + (filtered ? 'selected' : ''))}
     ${act('sort', 'Sort', icon('arrow-up-down', 15) + 'Sort', 'secondary')}
     <div class="segmented">${['list', 'grid']
       .map((view) =>
@@ -291,7 +301,7 @@ function dashboard() {
     }
     ${
       !items.length
-        ? `<div class="empty">${icon('files', 32)}<h3>${filtered ? 'No matching documents' : empty}</h3>
+        ? `<div class="empty">${icon(page === 'credentials' ? 'key-round' : 'files', 32)}<h3>${filtered ? 'No matching documents' : empty}</h3>
       ${filtered ? act('clear-filter', 'Clear filters', 'Clear filters', 'secondary') : ''}</div>`
         : layout === 'list'
           ? `<div class="table"><div class="doc-row table-head"><span>Name</span><span>Collection</span><span>Type</span><span>${page === 'trash' ? 'Deleted' : 'Updated'}</span></div>
@@ -301,9 +311,88 @@ function dashboard() {
     </section></div>`;
 }
 
+// A reveal is tied to the current view. A late IPC response must never make a
+// password visible again after a lock, focus change, or navigation.
+let revealTimer;
+let revealEpoch = 0;
+function hideCredential() {
+  revealEpoch++;
+  clearTimeout(revealTimer);
+  const field = $('#secret-value') || $('.credential-form #password');
+  if (!field) return;
+  if (field.readOnly) field.value = '';
+  field.type = 'password';
+  const toggle = main.querySelector('[data-action="reveal"]');
+  if (toggle) {
+    toggle.innerHTML = icon('eye', 17);
+    toggle.setAttribute('aria-label', 'Show password for 15 seconds');
+    toggle.title = 'Show password for 15 seconds';
+  }
+}
+window.addEventListener('blur', hideCredential);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hideCredential();
+});
+main.addEventListener('focusout', (event) => {
+  const row = event.target.closest('.secret-row');
+  if (row && !row.contains(event.relatedTarget)) hideCredential();
+});
+
+async function toggleCredential(button) {
+  const field = $('#secret-value') || $('.credential-form #password');
+  if (!field) return;
+  if (field.type === 'text') return hideCredential();
+  const epoch = ++revealEpoch;
+  if (field.readOnly) {
+    const password = await api.reveal(button.dataset.id);
+    if (epoch !== revealEpoch || !field.isConnected) return;
+    field.value = password;
+  } else if (!field.value) {
+    field.focus();
+    return toast('Enter or generate a password first.');
+  }
+  field.type = 'text';
+  button.innerHTML = icon('eye-off', 17);
+  button.setAttribute('aria-label', 'Hide password');
+  button.title = 'Hide password';
+  revealTimer = setTimeout(hideCredential, 15000);
+}
+
+function credentialDetail(i) {
+  if (i.deletedAt) return '<p class="sub">Restore this credential to access the login.</p>';
+  const link = i.url && library.validCredentialUrl(i.url);
+  return `<dl class="facts login-details">
+    ${
+      i.username
+        ? `<div><dt>Username</dt><dd><span>${esc(i.username)}</span>
+      ${small('copy-username', 'Copy username', 'copy', i.id)}</dd></div>`
+        : ''
+    }
+    <div><dt>Password</dt><dd class="secret-row">
+      <input type="password" readonly id="secret-value" aria-label="Password" autocomplete="off" placeholder="••••••••••••">
+      ${small('reveal', 'Show password for 15 seconds', 'eye', i.id)}
+      ${small('copy-password', 'Copy password', 'copy', i.id)}
+    </dd></div>
+    ${link ? `<div><dt>Website</dt><dd><a href="${esc(i.url)}">${esc(i.url)} ${icon('external-link', 14)}</a></dd></div>` : ''}
+  </dl>`;
+}
+
+function assetCredentials(i, credentials) {
+  if (i.deletedAt) return '';
+  const existing = active().some((other) => other.type === 'credential' && !credentials.includes(other));
+  return `<section class="related linked-credentials">
+    <div class="actions"><h2>Credentials</h2><span class="count">${credentials.length}</span>
+    <div class="spacer"></div>
+    ${existing ? act('link-credential', 'Link existing credential', icon('link', 15) + 'Link existing', 'subtle', i.id) : ''}
+    ${act('add-credential', 'Add credential', icon('plus', 15) + 'Add credential', 'secondary', i.id)}</div>
+    ${credentials.length ? credentials.map(row).join('') : '<p class="sub">Link a login to this asset to find it here.</p>'}
+  </section>`;
+}
+
 function detail(i) {
   const c = collection(i.collectionId);
-  const links = related(state, i);
+  const allLinks = related(state, i);
+  const links = i.type === 'asset' ? allLinks.filter((other) => other.type !== 'credential') : allLinks;
   const done = i.steps.filter((s) => s.done).length;
   main.innerHTML = `<div class="page reading">
     <div class="actions">${act('back', 'Back', icon('arrow-left', 17) + 'Back', 'subtle')}
@@ -323,6 +412,7 @@ function detail(i) {
       ${i.tags.length ? `<div class="tags">${i.tags.map((tag) => act('tag', tag, '#' + esc(tag), 'chip', tag)).join('')}</div>` : ''}
     </div>
     ${i.type === 'asset' && i.fields.length ? `<dl class="facts">${i.fields.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('')}</dl>` : ''}
+    ${i.type === 'credential' ? credentialDetail(i) : ''}
     <article class="prose">${markdown(i.body)}</article>
     ${
       i.type === 'checklist'
@@ -333,12 +423,21 @@ function detail(i) {
     </section>`
         : ''
     }
-    ${links.length ? `<section class="related"><h2>Related documents</h2>${links.map(row).join('')}</section>` : ''}
+    ${
+      i.type === 'asset'
+        ? assetCredentials(
+            i,
+            allLinks.filter((other) => other.type === 'credential')
+          )
+        : ''
+    }
+    ${links.length ? `<section class="related"><h2>${i.type === 'credential' && links.every((other) => other.type === 'asset') ? 'Linked assets' : 'Related documents'}</h2>${links.map(row).join('')}</section>` : ''}
     </div>`;
 }
 
-function begin(type, original = null, duplicate = false) {
-  if (editor && dirty()) return confirmDiscard(() => begin(type, original, duplicate));
+function begin(type, original = null, duplicate = false, linkedAsset = null) {
+  if (type === 'credential' && duplicate) return;
+  if (editor && dirty()) return confirmDiscard(() => begin(type, original, duplicate, linkedAsset));
   const item = original
     ? structuredClone(original)
     : blank(type, route.page === 'collection' ? route.id : '');
@@ -349,6 +448,10 @@ function begin(type, original = null, duplicate = false) {
     item.favorite = false;
   }
   if (original) item.links = related(state, original).map((i) => i.id);
+  if (linkedAsset) {
+    item.links = [linkedAsset.id];
+    item.collectionId = linkedAsset.collectionId;
+  }
   editor = { item, existing: !!original && !duplicate, changed: false };
   render();
   $('#title').focus();
@@ -369,27 +472,49 @@ function entryHTML(type, entry = {}) {
     ${small('up', 'Move up', 'arrow-up')}${small('down', 'Move down', 'arrow-down')}${small('remove-entry', 'Remove', 'x')}
     </div>`;
 }
+function credentialEditor(i, existing) {
+  return `<section class="credential-form">
+    <div class="metadata">
+      <label>Username<input id="username" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Username or email" value="${esc(i.username)}"></label>
+      <label>Website <span class="sub">(optional)</span><input type="url" id="url" autocomplete="off" spellcheck="false" placeholder="https://example.com" value="${esc(i.url)}"></label>
+    </div>
+    <label for="password">${existing ? 'New password' : 'Password'}</label>
+    <div class="secret-row">
+      <input type="password" id="password" autocapitalize="none" autocomplete="new-password" spellcheck="false"
+        placeholder="${existing ? 'Leave blank to keep the current password' : 'Enter a password or generate one'}">
+      ${small('reveal', 'Show password for 15 seconds', 'eye', i.id)}
+      ${act('generate', 'Generate password', icon('dices', 16) + 'Generate', 'secondary')}
+    </div>
+    <p class="sub">Only the password field is hidden from search. Keep secrets out of notes and tags.</p>
+  </section>`;
+}
+
 function editView() {
   const { item: i, existing } = editor;
   const entries = i.type === 'asset' ? i.fields : i.steps;
   const links = active().filter((other) => other.id !== i.id);
+  const preferred = i.type === 'credential' ? 'asset' : i.type === 'asset' ? 'credential' : '';
+  if (preferred) links.sort((a, b) => Number(b.type === preferred) - Number(a.type === preferred));
+  const saveLabel = i.type === 'credential' ? 'Save credential' : 'Save document';
   main.innerHTML = `<div class="page reading edit">
     <div class="actions">
     ${act('back', 'Cancel', icon('arrow-left', 16) + 'Cancel', 'subtle')}
     <div class="spacer"></div>
-    ${act('save', 'Save document', icon('check', 16) + 'Save document', 'primary')}</div>
+    ${act('save', saveLabel, icon('check', 16) + saveLabel, 'primary')}</div>
     <div class="byline">${typeIcon(i.type)} ${existing ? 'Edit' : 'New'} ${types[i.type].name.toLowerCase()}</div>
-    <input id="title" aria-label="Title" placeholder="Untitled document" autocomplete="off" value="${esc(i.title)}">
+    <input id="title" aria-label="Title" placeholder="${i.type === 'credential' ? 'Credential name' : 'Untitled document'}" autocomplete="off" value="${esc(i.title)}">
     <div class="metadata"><label>Collection<select id="collection">
       <option value="">Unfiled</option>
       ${state.collections.map((c) => `<option value="${c.id}" ${c.id === i.collectionId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
     </select></label><label>Tags<input id="tags" placeholder="Separate with commas" value="${esc(i.tags.join(', '))}"></label></div>
     ${
-      i.type !== 'article'
-        ? `<section class="entries"><h3>${i.type === 'asset' ? 'Asset details' : 'Checklist steps'}</h3>
+      i.type === 'credential'
+        ? credentialEditor(i, existing)
+        : i.type !== 'article'
+          ? `<section class="entries"><h3>${i.type === 'asset' ? 'Asset details' : 'Checklist steps'}</h3>
       <div id="entries">${(entries.length ? entries : [{}]).map((entry) => entryHTML(i.type, entry)).join('')}</div>
       ${act('append', 'Add ' + (i.type === 'asset' ? 'field' : 'step'), icon('plus', 16) + 'Add ' + (i.type === 'asset' ? 'field' : 'step'), 'subtle')}</section>`
-        : ''
+          : ''
     }
     <div class="writer"><div class="toolbar">
       ${[
@@ -408,12 +533,12 @@ function editView() {
     </div>
     <textarea id="body" aria-label="Document body" placeholder="${i.type === 'article' ? 'Start writing… Markdown is supported.' : 'Additional notes…'}" rows="${i.type === 'article' ? 11 : 5}">${esc(i.body)}</textarea>
     <article id="preview" class="prose" hidden></article></div>
-    <details class="link-editor" ${i.links.length ? 'open' : ''}>
-      <summary>Related documents <span class="count" id="related-count">${i.links.length}</span></summary>
+    <details class="link-editor" ${i.links.length || i.type === 'credential' ? 'open' : ''}>
+      <summary>${i.type === 'credential' ? 'Linked assets & documents' : i.type === 'asset' ? 'Credentials & related documents' : 'Related documents'} <span class="count" id="related-count">${i.links.length}</span></summary>
       ${
         links.length
-          ? `<input id="link-search" placeholder="Find a document" aria-label="Find a related document">
-        <div class="link-options">${links.map((other) => `<label><input type="checkbox" value="${other.id}" ${i.links.includes(other.id) ? 'checked' : ''}>${typeIcon(other.type)}${esc(other.title)}</label>`).join('')}</div>`
+          ? `<input id="link-search" placeholder="Find by title or type" aria-label="Find a related document">
+        <div class="link-options">${links.map((other) => `<label><input type="checkbox" value="${other.id}" ${i.links.includes(other.id) ? 'checked' : ''}>${typeIcon(other.type)}${esc(other.title)}<span class="sub">${types[other.type].name}</span></label>`).join('')}</div>`
           : '<p>Create another document to add a link.</p>'
       }
     </details>
@@ -441,6 +566,22 @@ function saveEditor() {
   i.body = $('#body').value;
   i.cover = $('input[name="cover"]:checked').value;
   i.links = $$('.link-options input:checked').map((node) => node.value);
+  let secretUpdate;
+  if (i.type === 'credential') {
+    hideCredential();
+    i.username = $('#username').value;
+    i.url = $('#url').value.trim();
+    if (!library.validCredentialUrl(i.url)) {
+      $('#url').focus();
+      return toast('Use an HTTP or HTTPS address without an embedded login.', true);
+    }
+    const password = $('#password').value;
+    if (!editor.existing && !password) {
+      $('#password').focus();
+      return toast('Enter or generate a password.', true);
+    }
+    if (password) secretUpdate = { id: i.id, password };
+  }
   if (i.type === 'asset') {
     i.fields = $$('.entry')
       .map((el) => ({
@@ -483,8 +624,9 @@ function saveEditor() {
         remember([i.id, ...recent.filter((id) => id !== old)]);
         render();
       } else navigate('doc', i.id);
-      toast('Document saved');
-    }
+      toast(i.type === 'credential' ? 'Credential saved' : 'Document saved');
+    },
+    secretUpdate
   );
 }
 function format(kind) {
@@ -553,13 +695,14 @@ function itemMenu(anchor, i) {
           option('purge', 'Delete forever', 'trash-2', i.id, false, 'danger')
       : option('edit', 'Edit', 'pencil', i.id) +
           option('star', i.favorite ? 'Remove from favorites' : 'Add to favorites', 'star', i.id) +
-          option('duplicate', 'Duplicate', 'copy', i.id) +
+          (i.type === 'credential' ? '' : option('duplicate', 'Duplicate', 'copy', i.id)) +
           option('move', 'Move to collection', 'folder-input', i.id) +
           '<hr>' +
           option('trash', 'Move to trash', 'trash-2', i.id, false, 'danger')
   );
 }
 function modal(title, html, cls = '') {
+  hideCredential();
   dialog.className = cls;
   dialog.innerHTML =
     `<div class="actions dialog-head"><h2>${esc(title)}</h2><div class="spacer"></div>${small('close', 'Close', 'x')}</div>` +
@@ -622,11 +765,14 @@ function folderForm(c) {
 }
 
 function settings() {
-  const examples = state.items.filter((i) => i.id.startsWith('sample-')).length;
+  const examples = state.items.filter(
+    (i) => i.type !== 'credential' && i.id.startsWith('sample-')
+  ).length;
   modal(
     'Settings',
-    `<h3>Library & backups</h3>
-    <p>Your library is saved on this device. Folio keeps up to seven daily backups and seven copies from before imports. Files are unencrypted and may include deleted documents.</p>
+    `${securitySettings()}
+    <h3>Library & backups</h3>
+    <p>Folio keeps up to seven daily backups and seven copies from before imports. Encrypted backups can include deleted documents and credentials.</p>
     <div class="settings-actions">
     ${option('export', 'Export backup', 'download')}
     ${option('import', 'Import backup', 'upload')}
@@ -638,7 +784,7 @@ function settings() {
       ${act('remove-examples', 'Remove examples', 'Remove examples', 'secondary')}`
         : ''
     }
-    <div class="about">Folio 1.0.0 <span>·</span> ${key} K to search <span>·</span> ${key} N to create</div>`,
+    <div class="about">Folio 1.1.0 <span>·</span> ${key} K to search <span>·</span> ${key} N to create</div>`,
     'settings'
   );
 }
@@ -818,24 +964,14 @@ async function handle(button) {
     case 'show-folder':
       await api.showFolder();
       break;
-    case 'export':
-      if (await api.exportBackup()) {
-        dialog.close();
-        toast('Backup exported');
-      }
-      break;
-    case 'import': {
-      const data = await api.importBackup();
-      if (data) {
-        state = data;
-        remember([]);
-        navigate();
-        toast('Library restored');
-      }
-      break;
-    }
     case 'remove-examples':
-      purge(new Set(state.items.filter((i) => i.id.startsWith('sample-')).map((i) => i.id)));
+      purge(
+        new Set(
+          state.items
+            .filter((i) => i.type !== 'credential' && i.id.startsWith('sample-'))
+            .map((i) => i.id)
+        )
+      );
       break;
     case 'new-menu':
       popup(
@@ -857,6 +993,48 @@ async function handle(button) {
     case 'new':
       begin(id || 'article');
       break;
+    case 'add-credential':
+      begin('credential', null, false, item);
+      break;
+    case 'link-credential':
+      begin('asset', item);
+      $('.link-editor').open = true;
+      $('#link-search').value = 'Credential';
+      $('#link-search').dispatchEvent(new Event('input', { bubbles: true }));
+      $('#link-search').select();
+      $('.link-editor').scrollIntoView({ block: 'center' });
+      break;
+    case 'reveal':
+      await toggleCredential(button);
+      break;
+    case 'generate': {
+      const input = $('#password');
+      const generate = async () => {
+        const password = await api.generatePassword();
+        if (!input.isConnected || !editor || saving) return;
+        hideCredential();
+        input.value = password;
+        editor.changed = true;
+        input.focus();
+        toast('Password generated. Save the credential to keep it.');
+      };
+      if (input.value) {
+        confirmAction(
+          'Replace password?',
+          'The unsaved password in this field will be replaced.',
+          'Generate',
+          () => generate().catch(fail)
+        );
+      } else await generate();
+      break;
+    }
+    case 'copy-username':
+    case 'copy-password': {
+      const isPassword = action === 'copy-password';
+      await api.copyCredential(id, isPassword ? 'password' : 'username');
+      toast(isPassword ? 'Password copied' : 'Username copied');
+      break;
+    }
     case 'edit':
       begin(item.type, item);
       break;
@@ -1069,17 +1247,25 @@ window.addEventListener('beforeunload', (e) => {
   }
 });
 
-async function start() {
-  if (!api) throw new Error('Open Folio from the desktop app to access your local library.');
-  state = await api.load();
+async function start(stateFromUnlock) {
+  state = stateFromUnlock;
   if (!state) {
     const initial = library.starter();
     await api.save(initial);
     state = initial;
   }
+  const guide = itemById('sample-guide');
+  if (
+    guide?.type === 'article' &&
+    guide.body.endsWith(
+      '> Folio stores unencrypted files on this device. Keep passwords in your password manager.'
+    )
+  ) {
+    guide.body = library.starter().items.find((i) => i.id === 'sample-guide').body;
+  }
   render();
 }
-start().catch((e) => {
+securityStart().catch((e) => {
   main.innerHTML = `<div class="empty"><h2>Couldn’t open Folio</h2><p>${esc(e.message)}</p>
     ${api ? act('show-folder', 'Show data folder', 'Show data folder', 'secondary') : ''}</div>`;
 });

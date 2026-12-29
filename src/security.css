@@ -1,0 +1,124 @@
+body.locked #side,
+body.locked #bar {
+  display: none;
+}
+body.locked #main {
+  display: grid;
+  place-items: center;
+  padding: 34px 24px;
+  background: radial-gradient(ellipse at top, #e5efff, transparent 65%), #f5f7fb;
+}
+.gate {
+  width: min(100%, 444px);
+  border-radius: 19px;
+  box-shadow:
+    0 15px 45px -10px #26396820,
+    0 3px 8px #25396409;
+  overflow: hidden;
+  background: white;
+  border: 1px solid #e1e5ee;
+}
+.gate .cover {
+  aspect-ratio: 3.2;
+}
+.gate-inner {
+  padding: 24px 33px 30px;
+}
+.gate-brand {
+  display: flex;
+  align-items: center;
+  font-size: 21px;
+  font-weight: 730;
+  letter-spacing: -0.65px;
+  gap: 7px;
+  color: var(--ink);
+}
+.gate-brand img {
+  width: 31px;
+  height: 31px;
+}
+.gate h1 {
+  font-weight: 690;
+  font-size: 26px;
+  letter-spacing: -0.82px;
+  margin: 17px 0 7px;
+}
+.gate p {
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: #636d7d;
+}
+.master-field {
+  display: block;
+  font-weight: 570;
+  font-size: 13px;
+  margin: 15px 0;
+}
+.master-field input {
+  display: block;
+  color: var(--ink);
+  font-weight: 470;
+  font-size: 15px;
+  margin-top: 6px;
+}
+.gate .notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #475672;
+}
+.notice .icon {
+  color: #5674b9;
+  margin-top: 2px;
+}
+.gate .primary,
+.gate .recovery-help {
+  width: 100%;
+}
+.gate .primary {
+  font-size: 14px;
+  height: 41px;
+}
+.gate .recovery-help {
+  margin-top: 9px;
+}
+#security-form [role='alert'],
+dialog [role='alert'] {
+  color: #ad263d;
+  margin: 11px 0;
+  font-size: 13px;
+}
+[role='alert']:empty {
+  display: none;
+}
+.primary:disabled {
+  opacity: 0.67;
+  cursor: wait;
+}
+#change-form input,
+#import-form input {
+  font-size: 14px;
+}
+#dialog .settings-actions + h3 {
+  margin-top: 24px;
+}
+@media (max-height: 680px) {
+  body.locked #main {
+    padding: 18px;
+  }
+  .gate-inner {
+    padding: 20px 30px;
+  }
+  .gate .cover {
+    display: none;
+  }
+  .gate h1 {
+    margin: 10px 0 6px;
+  }
+  .master-field {
+    margin: 11px 0;
+  }
+}

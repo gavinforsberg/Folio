@@ -13,8 +13,8 @@ HASHES = {
     "darwin-x64": "e04599b69bab34a497562412bd193d325c8083a6bd55d59cabfe95426220777f",
 }
 APP_FILES = (
-    "index.html", "main.cjs", "preload.cjs", "storage.cjs", "package.json",
-    "src/app.js", "src/app.css", "src/library.js", "src/icons.js", "src/markdown.js",
+    "index.html", "main.cjs", "preload.cjs", "storage.cjs", "validation.cjs", "package.json",
+    "src/app.js", "src/security.js", "src/security.css", "src/app.css", "src/library.js", "src/icons.js", "src/markdown.js",
     "assets/InterVariable.woff2", "assets/Inter-LICENSE.txt", "assets/Lucide-LICENSE.txt",
     "assets/landscapes.png", "assets/folio.svg", "assets/icon.png", "assets/icon.ico",
     "assets/icon.icns",
