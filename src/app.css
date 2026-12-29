@@ -832,7 +832,53 @@ dialog .end {
   margin-top: 23px;
 }
 .settings {
-  width: 492px;
+  width: 536px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+.update-setting {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin: 22px 0;
+  border-radius: 11px;
+  border: 1px solid #dce5f5;
+  background: #f6f9ff;
+  padding: 14px 15px;
+}
+.settings .update-setting h3 {
+  margin: 0;
+}
+.settings .update-setting p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.update-setting .secondary {
+  color: #245bd6;
+  border-color: #cbdafa;
+  padding: 0 10px;
+}
+.update-dialog #update-meter {
+  display: block;
+  width: 100%;
+  margin: 16px 0 10px;
+  height: 7px;
+}
+.update-dialog #update-meter:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(90deg, #e5edff, #608af6, #e5edff);
+  background-size: 200% 100%;
+  animation: download-status 1.5s linear infinite;
+}
+@keyframes download-status {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-dialog #update-meter:indeterminate::-webkit-progress-bar {
+    animation: none;
+  }
 }
 .settings h3 {
   margin-top: 20px;

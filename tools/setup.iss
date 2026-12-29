@@ -28,3 +28,41 @@ Name: "{userprograms}\Folio"; Filename: "{app}\Folio.exe"; IconFilename: "{app}\
 
 [Run]
 Filename: "{app}\Folio.exe"; Description: "Launch Folio"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Folio.exe"; Flags: nowait; Check: IsFolioUpdate
+
+[Code]
+function OpenProcess(Access: LongWord; InheritHandle: Boolean; ProcessId: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function UpdatePID: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:FolioUpdate|0}'), 0);
+end;
+
+function IsFolioUpdate: Boolean;
+begin
+  Result := WizardSilent and (UpdatePID > 0);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ParentProcess: THandle;
+begin
+  Result := '';
+  if not IsFolioUpdate then Exit;
+  { SYNCHRONIZE only. Never terminate the app while it is saving the vault. }
+  ParentProcess := OpenProcess($00100000, False, UpdatePID);
+  if ParentProcess <> 0 then
+  begin
+    try
+      if WaitForSingleObject(ParentProcess, 60000) <> 0 then
+        Result := 'Folio is still open. Close it before continuing the update.';
+    finally
+      CloseHandle(ParentProcess);
+    end;
+  end;
+end;

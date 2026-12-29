@@ -217,6 +217,7 @@ function importDialog() {
 async function securityStart() {
   if (!api) throw new Error('Open Folio from the desktop app to access your library.');
   api.onLock(scrub);
+  api.onUpdateProgress(updateProgress);
   let lastActivity = 0;
   function touch(e) {
     if (!e.isTrusted || !state || Date.now() - lastActivity < 2000) return;
@@ -278,6 +279,7 @@ async function securityStart() {
     },
     true
   );
+  appVersion = await api.version();
   const status = await api.status();
   if (status === 'open') await openLibrary(await api.load());
   else showGate(status);

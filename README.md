@@ -6,12 +6,14 @@ An encrypted, offline library for personal documentation, equipment records, att
 [![Desktop](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml/badge.svg)](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml)
 [![Platforms](https://img.shields.io/badge/desktop-Windows%20%7C%20macOS-3167ed)](docs/quickstart.md)
 
-| Folio 1.2.0 | Download | Installation |
+| Folio 1.3.0 | Download | Installation |
 | --- | --- | --- |
-| Windows 11 x64 | [Windows Setup (.exe)](https://github.com/gavinforsberg/Folio/releases/download/v1.2.0/Folio-Windows-x64-Setup.exe) | Run Setup and open **Folio** from Start. |
-| macOS 13+ · Apple silicon and Intel | [Universal Mac app (.zip)](https://github.com/gavinforsberg/Folio/releases/download/v1.2.0/Folio-Mac-Universal.zip) | Open the ZIP, then drag **Folio.app** to **Applications**. |
+| Windows 11 x64 | [Windows Setup (.exe)](https://github.com/gavinforsberg/Folio/releases/download/v1.3.0/Folio-Windows-x64-Setup.exe) | Run Setup and open **Folio** from Start. |
+| macOS 13+ · Apple silicon and Intel | [Universal Mac app (.zip)](https://github.com/gavinforsberg/Folio/releases/download/v1.3.0/Folio-Mac-Universal.zip) | Open the ZIP, then drag **Folio.app** to **Applications**. |
 
-Both downloads lack a publisher signature. The Mac app is unnotarized. Your operating system may warn or prevent launch. Review the [release notes and checksums](https://github.com/gavinforsberg/Folio/releases/tag/v1.2.0) before installing.
+Both downloads lack a publisher signature. The Mac app is unnotarized. Your operating system may warn or prevent launch. Review the [release notes and checksums](https://github.com/gavinforsberg/Folio/releases/tag/v1.3.0) before installing.
+
+**Already using 1.3 or later?** Choose **Settings → Check for Updates**. Folio checks GitHub, verifies the newer release, installs it and restarts. [How updates work](docs/quickstart.md#update-folio)
 
 See the [Quick Start](docs/quickstart.md) to set up your master password, upgrade an older library or transfer a library. **Folio cannot reset a forgotten master password.** Keep a copy somewhere safe outside Folio.
 
@@ -34,7 +36,12 @@ Folio has not received an independent security audit. Encryption protects saved 
 
 ## Status & roadmap
 
-### New in Folio v1.2.0
+### New in Folio v1.3.0
+
+- Check for updates when you choose. Folio makes no scheduled update requests. Your vault, credentials and attachments stay local.
+- Follow download progress, cancel a download or retry after going offline. Folio verifies the signed update manifest and the downloaded file before installation.
+
+### Attachments in v1.2.0
 
 - Choose **Attach files** on an article, asset, checklist or credential. Folio saves an encrypted copy and includes it in backups.
 - Select a PDF, text file or supported image to preview it without exporting. Use **Save a copy** for an unencrypted file you can open in another app.

@@ -24,6 +24,7 @@ const isMac = navigator.platform.includes('Mac');
 const key = isMac ? '⌘' : 'Ctrl';
 const defaults = { page: 'library', id: '', sort: 'updated', filter: '', tag: '', search: '' };
 let state,
+  appVersion,
   route = { ...defaults },
   historyStack = [],
   editor = null,
@@ -776,6 +777,10 @@ function settings() {
   modal(
     'Settings',
     `${securitySettings()}
+    <div class="update-setting">
+      <div><h3>Folio ${esc(appVersion)}</h3><p>Check GitHub and automatically install the latest stable release. Folio restarts after updating.</p></div>
+      ${act('check-updates', 'Check for Updates', icon('download', 16) + 'Check for Updates', 'secondary')}
+    </div>
     <h3>Library & backups</h3>
     <p>Folio keeps up to seven daily backups and seven copies from before imports. Backups include attachments and may contain deleted records.</p>
     <p>Attachments use ${fileSize(attachmentBytes())} of 100 MiB, including trash.</p>
@@ -790,7 +795,7 @@ function settings() {
       ${act('remove-examples', 'Remove examples', 'Remove examples', 'secondary')}`
         : ''
     }
-    <div class="about">Folio 1.2.0 <span>·</span> ${key} K to search <span>·</span> ${key} N to create</div>`,
+    <div class="about">${key} K to search <span>·</span> ${key} N to create</div>`,
     'settings'
   );
 }
@@ -914,6 +919,10 @@ async function handle(button) {
     render();
   }
   switch (action) {
+    case 'check-updates':
+      return checkUpdates();
+    case 'stop-update':
+      return cancelUpdate();
     case 'attach':
       return attachFiles();
     case 'preview-file':

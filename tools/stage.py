@@ -15,7 +15,7 @@ HASHES = {
 APP_FILES = (
     "index.html", "main.cjs", "preload.cjs", "storage.cjs", "validation.cjs", "package.json",
     "src/app.js", "src/security.js", "src/security.css", "src/app.css", "src/library.js", "src/icons.js", "src/markdown.js",
-    "src/attachments.js",
+    "src/attachments.js", "src/updates.js", "updater.cjs", "installer.cjs", "update-public.pem",
     "assets/InterVariable.woff2", "assets/Inter-LICENSE.txt", "assets/Lucide-LICENSE.txt",
     "assets/landscapes.png", "assets/folio.svg", "assets/icon.png", "assets/icon.ico",
     "assets/icon.icns",

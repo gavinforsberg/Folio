@@ -9,6 +9,12 @@ async function call(method, ...args) {
 
 contextBridge.exposeInMainWorld('folio', {
   status: () => call('status'),
+  version: () => call('version'),
+  checkForUpdates: () => call('checkForUpdates'),
+  cancelUpdate: () => call('cancelUpdate'),
+  onUpdateProgress: (callback) => {
+    ipcRenderer.on('folio:update-progress', (_event, progress) => callback(progress));
+  },
   setup: (password) => call('setup', password),
   unlock: (password) => call('unlock', password),
   lock: () => call('lock'),

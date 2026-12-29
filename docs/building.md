@@ -34,6 +34,21 @@ Run the checksum command once both files are in `dist/`. [stage.py](../tools/sta
 
 [universal.py](../tools/universal.py) combines the original Intel and Apple silicon Mach-O slices at aligned offsets. It reopens the output and verifies executable permissions, slice hashes, framework symlinks, V8 snapshots, app metadata and staged resources. The ZIP preserves macOS links even on a Windows build machine.
 
+## Sign and verify updates
+
+Run the following commands in PowerShell 7 on the Windows release account after building both packages and generating checksums. Sign the final bytes of both files.
+
+```powershell
+./tools/sign-update.ps1
+node tools/verify-update.cjs
+```
+
+The release script signs the repository name, version, asset names, lengths and SHA-256 hashes. Folio verifies this signature using `update-public.pem`, then checks the package against both the signed manifest and the [GitHub release assets](https://docs.github.com/en/rest/releases/assets). The app reads the [latest published release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) only when requested. Development and test profiles skip installation.
+
+The private release key is protected by Windows DPAPI under `%LOCALAPPDATA%\FolioReleaseKeys\update-key.dpapi`. Keep this account and its recovery material safe. A copy of the protected file alone is insufficient to sign from another account. Never commit or upload the private key. Only the public key is included in the app. The CI packaging job does not have the signing key.
+
+The one-time `-Initialize` switch refuses to overwrite an existing key pair. Changing the verification key requires a transition release authorized by the existing key, or a fresh manual installation if the private key is lost. Update signatures are separate from Windows Authenticode and Apple code signing.
+
 ## Release checklist
 
 - Run the tests on Windows and macOS. Verify a fresh profile reaches password setup before creating `folio.vault`.
@@ -41,13 +56,13 @@ Run the checksum command once both files are in `dist/`. [stage.py](../tools/sta
 - Attach a PDF, text file and image. Move the original files, reopen the library and verify previews. Export a backup, restore it and compare a saved copy byte for byte. Test lock while the PDF viewer is open.
 - Check the installer in a disposable Windows account. Confirm the Start shortcut launches Folio and that removal leaves the data folder intact.
 - On a Mac, open the ZIP in Finder and verify the app starts. Inspect the executable with `lipo -archs Folio.app/Contents/MacOS/Folio`.
-- Review `dist/SHA256SUMS.txt`, tag the source commit and attach the two packages and checksum file to the corresponding release. Source archives are supplied by GitHub.
+- Review `dist/SHA256SUMS.txt`, tag the source commit as `vX.Y.Z` and attach both packages, `SHA256SUMS.txt` and `Folio-update.json` to the stable GitHub release. Verify the uploaded digests against the local files before publishing. GitHub supplies source archives.
 
 The build creates unsigned packages. No code signing identity, notarization credentials or automatic publishing token is included.
 
 ## Windows signing and SmartScreen
 
-Folio 1.2.0 uses an unsigned installer. Vault encryption protects personal data. Windows checks the reputation and publisher of the downloaded program separately.
+Folio 1.3.0 uses an unsigned installer. Vault encryption protects personal data. Windows checks the reputation and publisher of the downloaded program separately.
 
 - **For direct GitHub downloads**, obtain a public-trust code-signing identity such as Azure Artifact Signing. Keep the same publisher identity across releases. Sign and timestamp the app executable before packaging. Configure Inno Setup to sign the uninstaller and installer, then verify the signatures before generating the release checksums. Keep signing access restricted to the release process.
 - **For installation without a SmartScreen download prompt**, package the app as MSIX, complete Microsoft Store certification and install it through the Store. Store delivery applies to those installations only.

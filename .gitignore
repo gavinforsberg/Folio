@@ -13,3 +13,6 @@ __pycache__/
 *.vault
 *.folio
 .folio-version
+*.dpapi
+*.pfx
+*.key

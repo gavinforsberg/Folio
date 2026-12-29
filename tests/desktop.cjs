@@ -95,6 +95,21 @@ async function run(app, profile) {
     }
   }
   const errors = [];
+  const updateRequests = [];
+  let updateMode = 'current';
+  globalThis.fetch = async (url, options) => {
+    updateRequests.push(url);
+    if (updateMode === 'offline') throw new Error('offline');
+    if (updateMode === 'delay')
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+      });
+    return Response.json({
+      tag_name: 'v' + require('../package.json').version,
+      draft: false,
+      prerelease: false,
+    });
+  };
   const urls = [];
   let confirmImport = false;
   dialog.showSaveDialog = async (_, options) =>
@@ -185,7 +200,9 @@ async function run(app, profile) {
   assert.equal(fs.existsSync(path.join(profile, 'folio.sqlite3')), false);
   assert.equal(fs.existsSync(path.join(profile, 'folio.vault')), false);
   await rejected(() => window.folio.load());
+  await rejected(() => window.folio.checkForUpdates());
   await enterPassword(true);
+  assert.deepEqual(updateRequests, []);
   assertProtected(path.join(profile, 'folio.vault'));
   if (process.env.FOLIO_SCREENSHOT) {
     await evaluate(async () => {
@@ -200,6 +217,39 @@ async function run(app, profile) {
     fs.writeFileSync(target, screenshot.toPNG());
   }
 
+  await click('[data-action=settings]');
+  if (process.env.FOLIO_UPDATES_SCREENSHOT) {
+    await waitFor(() => document.querySelector('dialog').open, 'settings dialog');
+    await evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    });
+    await delay(500);
+    fs.writeFileSync(
+      path.resolve(process.env.FOLIO_UPDATES_SCREENSHOT),
+      (await page.capturePage()).toPNG()
+    );
+  }
+  await click('[data-action=check-updates]');
+  await waitFor(
+    () => document.querySelector('dialog h2')?.textContent === 'Folio is up to date',
+    'latest version'
+  );
+  assert.deepEqual(updateRequests, ['https://api.github.com/repos/gavinforsberg/Folio/releases/latest']);
+  await click('#dialog [data-action=settings]');
+  updateMode = 'offline';
+  await click('[data-action=check-updates]');
+  await waitFor(
+    () => document.querySelector('dialog h2')?.textContent === 'Update unsuccessful',
+    'offline error'
+  );
+  updateMode = 'delay';
+  await click('#dialog [data-action=check-updates]');
+  await waitFor(() => !!document.querySelector('#stop-update'), 'cancel available');
+  await click('#stop-update');
+  await waitFor(() => !!document.querySelector('.update-setting'), 'cancel check');
+  await click('#dialog [data-action=close]');
+  assert.equal(updateRequests.length, 3);
   const binary = await page.printToPDF({ printBackground: true });
   assert.ok(binary.subarray(0, 5).equals(Buffer.from('%PDF-')));
   fs.writeFileSync(manual, binary);

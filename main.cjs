@@ -18,12 +18,16 @@ const { randomInt } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { FolioError, openStore } = require('./storage.cjs');
 const { validUrl, DOCUMENT_TYPES } = require('./validation.cjs');
+const { runUpdate, cleanDownloads } = require('./updater.cjs');
+const { installWindows, installMac } = require('./installer.cjs');
+const version = require('./package.json').version;
 
 const appId = 'app.folio.knowledge';
 const isMac = process.platform === 'darwin';
 const base = (process.platform === 'win32' && process.env.LOCALAPPDATA) || app.getPath('appData');
 const testFolder = process.env.FOLIO_TEST_DIR || app.commandLine.getSwitchValue('user-data-dir');
 const folder = testFolder ? path.resolve(testFolder) : path.join(base, appId);
+const updates = path.join(folder, 'Updates');
 const home = pathToFileURL(path.join(__dirname, 'index.html')).href;
 const filters = [{ name: 'Encrypted Folio backup', extensions: ['folio'] }];
 const IDLE_MS = 5 * 60 * 1000;
@@ -37,6 +41,7 @@ fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
 app.setPath('userData', folder);
 
 let win, store, draft, copied, clipboardTimer, idleTimer, lockTimer;
+let updateController;
 let locking = false,
   busy = false,
   generation = 0;
@@ -60,6 +65,7 @@ function activity() {
   idleTimer = setTimeout(requestLock, IDLE_MS);
 }
 function endSession() {
+  updateController?.abort();
   closePreview();
   generation++;
   clearTimeout(idleTimer);
@@ -95,6 +101,7 @@ function requestLock() {
     return;
   }
   locking = true;
+  updateController?.abort();
   closePreview();
   clearCopied();
   // All other vault IPC is now denied. Allow one short handoff of unsaved edits.
@@ -133,8 +140,7 @@ handle(
   'Could not check this library.',
   () => {
     const status = store.status();
-    if (testFolder)
-      fs.writeFileSync(path.join(folder, '.folio-version'), require('./package.json').version);
+    if (testFolder) fs.writeFileSync(path.join(folder, '.folio-version'), version);
     return status;
   },
   publicCall
@@ -152,6 +158,7 @@ for (const method of ['setup', 'unlock']) {
   );
 }
 handle('load', 'Could not read this library.', () => store.load());
+handle('version', 'Could not read the Folio version.', () => version, publicCall);
 handle(
   'save',
   'Could not save. Check free space and data folder permissions.',
@@ -168,6 +175,49 @@ handle('takeDraft', 'Could not restore this unsaved draft.', () => {
   return sealed ? store.openDraft(sealed) : null;
 });
 handle('activity', 'Could not update activity.', activity);
+handle('cancelUpdate', 'Could not cancel the update.', () => updateController?.abort());
+handle(
+  'checkForUpdates',
+  'Unable to complete the update.',
+  async () => {
+    const controller = new AbortController();
+    updateController = controller;
+    const owner = win;
+    const progress = (status) => {
+      if (owner === win && !controller.signal.aborted && !owner.isDestroyed())
+        owner.webContents.send('folio:update-progress', status);
+    };
+    async function install(file, nextVersion, signal) {
+      signal.throwIfAborted();
+      if (!isMac) return installWindows(file, process.execPath, signal);
+      const result = await installMac(file, nextVersion, process.execPath, signal, {
+        relaunch: (execPath) => app.relaunch({ execPath, args: [] }),
+        trash: (previous) => shell.trashItem(previous),
+      });
+      if (result === 'manual' && !signal.aborted) shell.showItemInFolder(file);
+      return result;
+    }
+    try {
+      const result = await runUpdate({
+        installed: version,
+        root: updates,
+        signal: controller.signal,
+        progress,
+        install: app.isPackaged && !testFolder ? install : null,
+      });
+      if (result.status === 'windows' || result.status === 'mac') {
+        // Normal window shutdown refreshes the encrypted recovery copy and clears the key.
+        closePreview();
+        clearCopied();
+        app.quit();
+      }
+      return result;
+    } finally {
+      updateController = null;
+    }
+  },
+  exclusive
+);
 handle(
   'changePassword',
   'Could not update the password. Check the Backups folder and available disk space.',
@@ -473,6 +523,7 @@ else {
     if (!isMac) app.quit();
   });
   app.whenReady().then(() => {
+    cleanDownloads(updates);
     const local = session.defaultSession;
     local.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     local.setPermissionCheckHandler(() => false);
