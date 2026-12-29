@@ -160,6 +160,7 @@ function scrub() {
   } finally {
     document.body.className = 'locked';
     hideCredential();
+    clearFilePreview();
     state = undefined;
     editor = null;
     saving = false;
@@ -236,8 +237,10 @@ async function securityStart() {
     true
   );
   dialog.addEventListener('close', () => {
-    if (!dialog.open)
+    if (!dialog.open) {
+      clearFilePreview();
       dialog.querySelectorAll('input[type=password]').forEach((field) => (field.value = ''));
+    }
   });
   dialog.addEventListener('cancel', (e) => {
     if (dialog.querySelector('button[type=submit]:disabled')) e.preventDefault();

@@ -1169,6 +1169,117 @@ dialog .end {
 .related .doc-row {
   padding-left: 0;
 }
+.attachment-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--sub);
+  font-weight: 520;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.attachments {
+  margin-top: 30px;
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+}
+.edit .attachments {
+  margin-top: 18px;
+  border: none;
+  padding-top: 0;
+}
+.attachments p {
+  margin-top: 10px;
+}
+.attachment-list {
+  margin-top: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+}
+.attachment-row + .attachment-row {
+  border-top: 1px solid var(--line);
+}
+.file-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  font-size: 13.5px;
+  font-weight: 560;
+}
+.file-link {
+  min-width: 0;
+  font-weight: inherit;
+  text-align: left;
+}
+.file-link:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.file-name,
+.file-preview h2 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.file-type {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 36px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 680;
+  color: #2b5dc6;
+  background: #eaf2ff;
+}
+.file-type.pdf {
+  color: #b63a47;
+  background: #fff0f1;
+}
+.file-type.image {
+  color: #754ebe;
+  background: #f1ecff;
+}
+.file-type.sheet {
+  color: #137955;
+  background: #e3f7ef;
+}
+.attachment-row [data-action='remove-file']:hover {
+  background: #fff0f1;
+  color: #ad263d;
+}
+.file-preview {
+  width: min(780px, 90vw);
+}
+.file-content {
+  overflow: auto;
+  max-height: 60vh;
+  border-radius: 9px;
+  background: var(--muted);
+}
+.file-content img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: auto;
+}
+.file-content pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 16px;
+  font-size: 13px;
+  user-select: text;
+}
 .tasks label,
 .link-options label {
   display: flex;

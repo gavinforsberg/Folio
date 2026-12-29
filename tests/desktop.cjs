@@ -12,7 +12,9 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 function launch() {
   const electron = process.env.FOLIO_ELECTRON || require('electron');
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-desktop-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-desktop-'));
+  const profile = path.join(root, 'profile');
+  fs.mkdirSync(profile);
   const env = { ...process.env, FOLIO_TEST_DIR: profile };
   delete env.ELECTRON_RUN_AS_NODE;
   try {
@@ -28,10 +30,10 @@ function launch() {
     assert.equal(result.status, 0, message);
     assert.equal(message, 'ok');
     console.log(
-      'Desktop passed: password setup, linked credentials, locking, encrypted backups and recovery.'
+      'Desktop passed: credentials, attachments, previews, locking, encrypted backups and recovery.'
     );
   } finally {
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
   }
 }
 
@@ -56,11 +58,33 @@ async function run(app, profile) {
     url: 'https://fixture.example.org/',
     password: 'Test only! <&> "unpublished" 470',
   };
-  const article = { title: 'Desktop test & notes', body: '## Restore\n\nTest a **portable** backup.' };
+  const article = {
+    title: 'Home network & wiring',
+    body: '## After a power outage\n\nStart the **modem** first. Once it connects, turn on the router and then the access points.',
+  };
+  const work = path.dirname(profile);
+  const note = path.join(work, 'Maintenance & safety.txt');
+  const manual = path.join(work, 'Equipment manual.pdf');
+  const savedManual = path.join(work, 'Restored copy.pdf');
+  const contents = 'Sample instructions <img src="bogus" onerror="fail()"> for fixture 3141';
+  fs.writeFileSync(note, contents);
+  const picture = path.join(work, 'Network diagram.png');
+  fs.copyFileSync(path.join(__dirname, '..', 'assets', 'icon.png'), picture);
+  let selection = [manual, note, picture];
+  let cancelSave = false;
   function assertProtected(file) {
     const bytes = fs.readFileSync(file);
     assert.ok(bytes.length > 0);
-    for (const value of [master, fixture.username, fixture.password, fixture.title, article.title]) {
+    for (const value of [
+      master,
+      fixture.username,
+      fixture.password,
+      fixture.title,
+      article.title,
+      contents,
+      path.basename(manual),
+      'Folio binary test fixture',
+    ]) {
       for (const encoding of ['utf8', 'utf16le']) {
         assert.equal(
           bytes.includes(Buffer.from(value, encoding)),
@@ -73,8 +97,14 @@ async function run(app, profile) {
   const errors = [];
   const urls = [];
   let confirmImport = false;
-  dialog.showSaveDialog = async () => ({ canceled: false, filePath: exported });
-  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [incoming] });
+  dialog.showSaveDialog = async (_, options) =>
+    options.title.includes('unencrypted')
+      ? { canceled: cancelSave, filePath: savedManual }
+      : { canceled: false, filePath: exported };
+  dialog.showOpenDialog = async (_, options) =>
+    options.properties.includes('multiSelections')
+      ? { canceled: !selection.length, filePaths: selection }
+      : { canceled: false, filePaths: [incoming] };
   dialog.showMessageBox = async () => ({ response: confirmImport ? 1 : 0 });
   dialog.showMessageBoxSync = () => {
     errors.push('Unexpected discard prompt');
@@ -89,6 +119,11 @@ async function run(app, profile) {
   require('../main.cjs');
   const [, win] = await created;
   win.show = () => {};
+  let viewer;
+  app.on('browser-window-created', (_event, child) => {
+    viewer = child;
+    child.show = () => {};
+  });
   const page = win.webContents;
   page.setBackgroundThrottling(false);
   page.on('console-message', (details) => {
@@ -165,17 +200,72 @@ async function run(app, profile) {
     fs.writeFileSync(target, screenshot.toPNG());
   }
 
+  const binary = await page.printToPDF({ printBackground: true });
+  assert.ok(binary.subarray(0, 5).equals(Buffer.from('%PDF-')));
+  fs.writeFileSync(manual, binary);
   await click('[data-action=new]');
   await waitFor(
     () => !!document.querySelector('#title') && !!document.querySelector('#body'),
     'article editor'
   );
-  await fill(article);
+  await fill({ ...article, tags: 'network, hardware' });
+  await click('[data-action=attach]');
+  await waitFor(() => document.querySelectorAll('.attachment-row').length === 3, 'selected files');
+  assert.equal(await evaluate(() => document.querySelector('#body').value), article.body);
+  fs.unlinkSync(manual);
   await click('[data-action=save]');
   await waitFor(
-    () => !document.querySelector('#title') && document.body.innerText.includes('Desktop test & notes'),
+    () => !document.querySelector('#title') && document.body.innerText.includes('Home network & wiring'),
     'saved article'
   );
+  await click('.attachment-row:first-child .file-link');
+  for (
+    let n = 0;
+    n < 100 &&
+    !viewer?.webContents.mainFrame.frames.some((frame) => frame.url.startsWith('chrome-extension://'));
+    n++
+  )
+    await delay(50);
+  assert.ok(
+    viewer?.webContents.mainFrame.frames.some((frame) => frame.url.startsWith('chrome-extension://')),
+    'PDF viewer loaded'
+  );
+  assert.equal(viewer.isVisible(), false);
+  assert.equal(viewer.webContents.session.isPersistent(), false);
+  assert.equal(await viewer.webContents.executeJavaScript('typeof window.folio'), 'undefined');
+  viewer.destroy();
+  await click('.attachment-row:nth-child(2) .file-link');
+  await waitFor(() => !!document.querySelector('.file-content pre'), 'text preview');
+  assert.equal(await evaluate(() => document.querySelector('.file-content pre').textContent), contents);
+  assert.equal(await evaluate(() => !!document.querySelector('.file-content img')), false);
+  await click('#dialog [data-action=close]');
+  await click('.attachment-row:nth-child(3) .file-link');
+  await waitFor(() => document.querySelector('.file-content img')?.naturalWidth > 0, 'image preview');
+  await click('#dialog [data-action=close]');
+  selection = [];
+  await click('[data-action=attach]');
+  await delay(100);
+  assert.equal(await evaluate(() => document.querySelectorAll('.attachment-row').length), 3);
+  await click('[data-action=edit]');
+  await click('[data-action=remove-file]');
+  await click('[data-action=back]');
+  await click('[data-action=confirm]');
+  assert.equal(await evaluate(() => document.querySelectorAll('.attachment-row').length), 3);
+  if (process.env.FOLIO_FILES_SCREENSHOT) {
+    await evaluate(() => {
+      document.querySelector('#toast').hidden = true;
+    });
+    await delay(350);
+    fs.writeFileSync(
+      path.resolve(process.env.FOLIO_FILES_SCREENSHOT),
+      (await page.capturePage()).toPNG()
+    );
+  }
+  cancelSave = true;
+  await click('[data-action=save-file]');
+  await delay(100);
+  assert.equal(fs.existsSync(savedManual), false);
+  cancelSave = false;
   await reload();
   await click('[data-action=open][data-id=sample-nas]');
   await click('[data-action=add-credential]');
@@ -212,9 +302,16 @@ async function run(app, profile) {
   await click('[data-action=copy-password]');
   assert.equal(copied, fixture.password);
 
+  const savedArticle = (await load()).items.find((entry) => entry.title === article.title);
+  await evaluate(
+    (item) => window.folio.previewAttachment(item.id, item.attachments[0].id),
+    savedArticle
+  );
+  assert.ok(!viewer.isDestroyed());
   const locked = once(page, 'did-finish-load');
   await click('[data-action=lock]');
   await locked;
+  assert.equal(viewer.isDestroyed(), true);
   assert.equal(copied, '');
   await waitFor(() => !!document.querySelector('#master-password'), 'locked library');
   assert.equal(await evaluate(() => window.folio.status()), 'locked');
@@ -224,6 +321,9 @@ async function run(app, profile) {
     false
   );
   await rejected(() => window.folio.load());
+  await rejected(() => window.folio.pickAttachments([]));
+  await rejected(() => window.folio.saveAttachment('a', 'b'));
+  await rejected(() => window.folio.previewAttachment('a', 'b'));
   await rejected((id) => window.folio.reveal(id), credential.id);
   await rejected((password) => window.folio.unlock(password), wrong);
   assert.equal(await evaluate(() => window.folio.status()), 'locked');
@@ -233,11 +333,18 @@ async function run(app, profile) {
   const item = saved.items.find((entry) => entry.title === article.title);
   assert.equal(item?.type, 'article');
   assert.equal(item.body, article.body);
+  assert.deepEqual(
+    item.attachments.map((file) => file.name),
+    ['Equipment manual.pdf', 'Maintenance & safety.txt', 'Network diagram.png']
+  );
+  assert.equal(JSON.stringify(saved).includes(contents), false);
+  await rejected((item) => window.folio.previewAttachment('unrelated', item.attachments[0].id), item);
 
   assert.equal(await evaluate(() => window.folio.exportBackup()), true);
   assertProtected(exported);
   const changed = structuredClone(saved);
   changed.items.find((entry) => entry.id === item.id).title = 'Changed after export';
+  delete changed.items.find((entry) => entry.id === item.id).attachments;
   await evaluate((state) => window.folio.save(state), changed);
   const restore = (password) => window.folio.importBackup(password);
   const damaged = fs.readFileSync(exported);
@@ -252,6 +359,19 @@ async function run(app, profile) {
   assert.deepEqual(await evaluate(restore, master), saved);
   await reload();
   assert.deepEqual(await load(), saved);
+  await click('[data-action=search]');
+  await fill({ query: 'Equipment manual.pdf' });
+  await click('#matches .match');
+  await waitFor(() => !!document.querySelector('[data-action=save-file]'), 'search by attachment name');
+  await click('[data-action=save-file]');
+  await waitFor(
+    () => document.querySelector('#toast').textContent.includes('copy saved'),
+    'save a copy'
+  );
+  assert.deepEqual(fs.readFileSync(savedManual), binary);
+  await click('[data-action=remove-file]');
+  await click('[data-action=confirm]');
+  await waitFor(() => document.querySelectorAll('.attachment-row').length === 2, 'confirmed removal');
   assert.equal(await evaluate((id) => window.folio.reveal(id), credential.id), fixture.password);
   assertProtected(path.join(profile, 'folio.vault'));
   const backups = path.join(profile, 'Backups');
@@ -274,6 +394,9 @@ async function run(app, profile) {
   await reload();
   await click('[data-action=new]');
   await fill({ title: 'Unsaved entry', body: 'Preserve this draft across an OS lock.' });
+  selection = [note];
+  await click('[data-action=attach]');
+  await waitFor(() => !!document.querySelector('.attachment-row'), 'file in unsaved draft');
   const sessionLocked = once(page, 'did-finish-load');
   powerMonitor.emit('lock-screen');
   await sessionLocked;
@@ -289,8 +412,23 @@ async function run(app, profile) {
     await evaluate(() => document.querySelector('#body').value),
     'Preserve this draft across an OS lock.'
   );
-  await click('[data-action=back]');
-  await click('[data-action=confirm]');
+  assert.equal(
+    await evaluate(() => document.querySelector('.file-name').textContent),
+    path.basename(note)
+  );
+  await click('[data-action=save]');
+  await waitFor(() => !!document.querySelector('.file-link'), 'save restored draft with file');
+  await click('.file-link');
+  await waitFor(
+    () => document.querySelector('.file-content pre')?.textContent.includes('3141'),
+    'restored text preview'
+  );
+  await click('#dialog [data-action=close]');
+  await click('[data-action=attach]');
+  await waitFor(
+    () => document.querySelectorAll('.attachment-row').length === 2,
+    'attach directly to record'
+  );
   await click('[data-action=settings]');
   await click('[data-action=change-password]');
   await fill({ 'current-password': master, 'master-password': wrong, 'master-confirm': wrong });

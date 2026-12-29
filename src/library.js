@@ -281,6 +281,7 @@ const library = (() => {
           ...item.tags,
           ...item.fields.flatMap((f) => [f.label, f.value]),
           ...item.steps.map((s) => s.text),
+          ...(item.attachments || []).map((file) => file.name),
         ]
           .join(' ')
           .toLowerCase();

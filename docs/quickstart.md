@@ -6,6 +6,8 @@ Download [Folio for Windows or macOS](https://github.com/gavinforsberg/Folio/rel
 
 Create and confirm a unique master password of 12 to 1,024 characters. A long passphrase is easier to remember. Keep a copy somewhere safe outside Folio. **There is no password reset or recovery key.**
 
+**Upgrading from 1.1?** Export an encrypted backup first, close Folio and install the update. Open the same library with your current password. Libraries and backups with attachments require Folio 1.2 or later. Update your other devices before transferring files.
+
 **Upgrading from 1.0?** Close the old app before installing. When you create the master password, Folio converts the existing SQLite library and its automatic JSON recovery copies. It verifies the encrypted replacements before removing the old files. Previous manual JSON exports and copies on other devices remain readable without a password. Keep them private.
 
 Choose **Lock** when you step away. Folio also locks after five minutes of inactivity in the app, when you lock the computer or when it sleeps. Enter your master password to return.
@@ -28,6 +30,28 @@ New libraries include 12 examples. To clear them, choose **Settings → Remove e
 
 Use the star on a document to add it to Favorites. Library shows up to three favorites. **View all** opens the full list. Pick a landscape under **Card cover** in the editor to change a card's artwork.
 
+## Attach documents and images
+
+1. Open an article, asset, checklist or credential. Choose **Attach files** and select one or more files. Folio saves them immediately on an existing record. When creating or editing a record, choose **Save document** or **Save credential** to commit the attachments with your other edits.
+2. Find the record later by searching for a filename. The paperclip count shows how many files are attached. Search looks at filenames and record text. It does not index the contents of files.
+3. Choose the eye or filename to preview a PDF, supported image or text file. PDFs open in a separate window. Close it with **Esc**. Text previews show up to the first 256 KiB as plain text. Locking Folio closes previews.
+4. Choose **Save a copy** to use a file in another app. **The saved copy is unencrypted.** Choose a private folder and only open files you trust.
+5. Choose **×** to remove an attachment. Removing it in the editor takes effect when you save. A trashed record keeps its attachments. Restore it before opening or exporting them.
+
+Folio stores independent copies. You can move the originals afterward. Changes made to an original or exported copy do not update Folio. To replace a file, attach the new version and remove the older one. Earlier backups can still contain removed files.
+
+| File type | Supported extensions | Preview |
+| --- | --- | --- |
+| PDF | pdf | In Folio |
+| Text and data | txt, md, csv, tsv, log, json, xml | Plain text |
+| Images | png, jpg, jpeg, gif, webp, bmp | In Folio |
+| Other images | heic, tif, tiff | Save a copy |
+| Documents and books | doc, docx, rtf, odt, pages, epub | Save a copy |
+| Spreadsheets | xls, xlsx, ods, numbers | Save a copy |
+| Presentations | ppt, pptx, odp, key | Save a copy |
+
+Choose regular files with filenames valid on both Windows and macOS. Each attachment can be up to **25 MiB**. The library holds **100 MiB** of attachments, including trash. Check usage in **Settings**. Duplicating a record keeps the same files without counting them twice. Removing a file from one copy leaves the other intact.
+
 ## Link a credential to equipment
 
 1. Open an asset and choose **Add credential**. The asset is already selected. You can also start from **Credentials → New credential**.
@@ -48,11 +72,11 @@ Folio clears a copied credential from the clipboard after 30 seconds if its cont
 | Bold or italic in the body | Ctrl B or Ctrl I | ⌘ B or ⌘ I |
 | Back or cancel | Esc | Esc |
 
-Use **Filter** to narrow the current view by type and tag. Search covers titles, body text, collections, tags, fields and steps. It excludes trash. Restore deleted documents from **Trash → … → Restore**. Emptying the trash permanently removes all trashed documents from the current library, including any hidden by a filter.
+Use **Filter** to narrow the current view by type and tag. Search covers titles, body text, collections, tags, fields, steps and filenames. It excludes trash. Restore deleted documents from **Trash → … → Restore**. Emptying the trash permanently removes all trashed documents from the current library, including any hidden by a filter.
 
 ## Back up or move a library
 
-1. Choose **Settings → Export backup** to save an encrypted `.folio` file. It includes credentials, collections, documents and trash. Keep a copy on another device.
+1. Choose **Settings → Export backup** to save an encrypted `.folio` file. It includes credentials, collections, documents, attachments and trash. Keep a copy on another device.
 2. On the destination, unlock Folio or set up a new master password. Export the current library first if you want to keep it.
 3. Choose **Settings → Import backup**. Supply the backup's original master password when needed, then review the confirmation. **Import replaces the entire destination library.** The destination keeps its own master password.
 
@@ -71,6 +95,6 @@ If the vault is missing when you set up a new library, Folio preserves existing 
 
 **Forgot your master password?** If you have an earlier export and know its password, use a fresh Folio profile on a different computer or operating system account and import that backup. Leave the original profile intact. Only records present in that backup can be restored this way.
 
-The library size limit is 32 MiB. External web links open in your default browser. Folio has not undergone an independent security audit. Encryption at rest cannot protect credentials on a compromised computer.
+Library text and metadata have a separate 32 MiB limit. Each backup includes the attached files, so leave space for automatic copies. External web links open in your default browser. Folio has not undergone an independent security audit. Encryption at rest cannot protect credentials on a compromised computer.
 
 [Back to the project](../README.md)

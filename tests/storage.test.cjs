@@ -490,3 +490,153 @@ test('draft ciphertext is separate from exports and cannot be read until unlocke
   fs.writeFileSync(exportFile, draft);
   await assert.rejects(store.readBackup(exportFile, master));
 });
+
+test('attachments are portable, encrypted and retained through password changes and recovery', async (t) => {
+  const source = sandbox(t);
+  const dest = sandbox(t);
+  const store = source.open();
+  const other = dest.open();
+  await store.setup(master);
+  await other.setup(nextMaster);
+  addCredential(store);
+  const text = 'Synthetic attachment for backup testing 🔐';
+  const name = 'Switch schematic & parts.PDF';
+  const file = path.join(source.folder, name);
+  const bytes = Buffer.concat([Buffer.from(text), Buffer.from([0, 128, 255, 0, 10])]);
+  fs.writeFileSync(file, bytes);
+  const record = store.load();
+  const [attachment] = store.stageAttachments([file]);
+  fs.unlinkSync(file);
+  const login = record.items.at(-1);
+  login.attachments = [attachment];
+  store.save(record);
+  assert.deepEqual(store.load(), record);
+  assert.deepEqual(Object.keys(attachment).sort(), ['id', 'name', 'size']);
+  assert.equal(attachment.name, name);
+  assert.deepEqual(store.attachment(login.id, attachment.id).bytes, bytes);
+  assert.throws(() => store.attachment('device', attachment.id), FolioError);
+  store.exportBackup(source.exportFile);
+  store.close();
+  assert.throws(() => store.attachment(login.id, attachment.id), /Unlock/);
+  await store.unlock(master);
+  await store.changePassword(master, nextMaster);
+  store.close();
+  await store.unlock(nextMaster);
+  assert.equal(store.reveal(login.id), secret);
+  const backup = path.join(source.backups, fs.readdirSync(source.backups)[0]);
+  const daily = await store.readBackup(backup);
+  assert.deepEqual(daily.files.get(attachment.id), bytes);
+  const imported = await other.readBackup(source.exportFile, master);
+  other.save(imported.state, { importing: true, secrets: imported.secrets, files: imported.files });
+  assert.deepEqual(other.attachment(login.id, attachment.id).bytes, bytes);
+  assert.equal(other.reveal(login.id), secret);
+  other.save(sample(), { importing: true });
+  const recovery = fs.readdirSync(dest.backups).find((name) => name.startsWith('before-import-'));
+  const original = await other.readBackup(path.join(dest.backups, recovery));
+  assert.deepEqual(original.files.get(attachment.id), bytes);
+  for (const { folder } of [source, dest]) checkFiles(folder, [text, name, secret]);
+  const damaged = fs.readFileSync(source.exportFile);
+  damaged[damaged.length - 18] ^= 1;
+  fs.writeFileSync(source.exportFile, damaged);
+  await assert.rejects(other.readBackup(source.exportFile, master), FolioError);
+  assert.deepEqual(other.load(), sample());
+});
+
+test('attachment references survive reordering, duplication, trash and undo, and prune on last removal', async (t) => {
+  const { folder, open, vault } = sandbox(t);
+  const store = open();
+  await store.setup(master);
+  const files = ['Guide.md', 'Specs.docx', 'Empty.txt'].map((n) => path.join(folder, n));
+  const original = [Buffer.from('guide'), Buffer.from([0xff, 0x0, 0x1]), Buffer.alloc(0)];
+  files.forEach((file, i) => fs.writeFileSync(file, original[i]));
+  const doc = sample();
+  const [guide, specs] = store.stageAttachments(files.slice(0, 2));
+  const [empty] = store.stageAttachments([files[2]], [guide.id, specs.id]);
+  const [article, asset, task] = doc.items;
+  article.attachments = [guide, specs];
+  asset.attachments = [specs, empty];
+  task.attachments = [guide];
+  store.save(doc);
+  doc.items.reverse();
+  article.attachments = [];
+  store.save(doc);
+  assert.throws(() => store.attachment(article.id, guide.id), FolioError);
+  assert.throws(() => store.attachment(task.id, guide.id), FolioError);
+  assert.deepEqual(store.attachment(asset.id, specs.id).bytes, original[1]);
+  assert.deepEqual(store.attachment(asset.id, empty.id).bytes, original[2]);
+  task.deletedAt = null;
+  store.save(doc);
+  assert.deepEqual(store.attachment(task.id, guide.id).bytes, original[0]);
+  delete task.attachments;
+  delete asset.attachments;
+  delete article.attachments;
+  store.save(doc);
+  const clean = fs.readFileSync(vault);
+  article.attachments = [guide];
+  assert.throws(() => store.save(doc), FolioError);
+  assert.deepEqual(fs.readFileSync(vault), clean);
+  assert.deepEqual(fs.readFileSync(files[0]), original[0]);
+});
+
+test('attachment limits, identity, discard, filenames and export boundaries are enforced', async (t) => {
+  const { folder, open } = sandbox(t);
+  const store = open();
+  await store.setup(master);
+  const state = sample();
+  const file = path.join(folder, 'note.txt');
+  fs.writeFileSync(file, 'attachment fixture');
+  const [info] = store.stageAttachments([file]);
+  const item = state.items[0];
+  for (const name of [
+    '../path.pdf',
+    'folder\\file.pdf',
+    'C:report.pdf',
+    'evil.exe',
+    'x\u202etxt.pdf',
+    'CON.pdf',
+    'nul .pdf',
+    'bad\nname.md',
+    'x.txt:foo.txt',
+    'bad.svg',
+  ]) {
+    item.attachments = [{ ...info, name }];
+    assert.throws(() => validate(state), FolioError);
+  }
+  for (const invalid of [
+    { ...info, size: -1 },
+    { ...info, size: 1.5 },
+    { ...info, size: 25 * 1024 * 1024 + 1 },
+    { ...info, bytes: 'foo' },
+    { ...info, id: '__proto__' },
+  ]) {
+    item.attachments = [invalid];
+    assert.throws(() => validate(state), FolioError);
+  }
+  item.attachments = [info, info];
+  assert.throws(() => validate(state), FolioError);
+  item.attachments = Array.from({ length: 5 }, () => ({
+    ...info,
+    id: crypto.randomUUID(),
+    size: 25 * 1024 * 1024,
+  }));
+  assert.throws(() => validate(state), /100 MiB/);
+  item.attachments.pop();
+  validate(state);
+  item.attachments = [{ ...info, name: 'renamed.txt' }];
+  assert.throws(() => store.save(state), FolioError);
+  item.attachments = [info];
+  store.discardAttachments();
+  assert.throws(() => store.save(state), FolioError);
+  const big = path.join(folder, 'too large.pdf');
+  fs.writeFileSync(big, '');
+  fs.truncateSync(big, 25 * 1024 * 1024 + 1);
+  assert.throws(() => store.stageAttachments([file, big]), /25 MiB/);
+  assert.throws(() => store.stageAttachments([folder]), FolioError);
+  item.attachments = store.stageAttachments([file]);
+  store.save(state);
+  const id = item.attachments[0].id;
+  assert.throws(() => store.exportAttachment(item.id, id, path.join(folder, 'copy.txt')), /outside/);
+  assert.throws(() => store.exportAttachment(item.id, id, path.join(folder, 'copy.pdf')), /extension/);
+  assert.throws(() => store.exportAttachment(item.id, id, path.join(folder, 'folio.vault')), FolioError);
+  assert.deepEqual(store.load(), state);
+});

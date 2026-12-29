@@ -1,8 +1,8 @@
 {
   "name": "folio-knowledge",
   "productName": "Folio",
-  "description": "A personal, offline library for documentation, assets and checklists.",
-  "version": "1.1.0",
+  "description": "An encrypted offline library for documentation, attachments, assets, credentials and checklists.",
+  "version": "1.2.0",
   "author": "gavinforsberg",
   "private": true,
   "license": "UNLICENSED",

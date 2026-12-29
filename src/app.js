@@ -182,7 +182,7 @@ function card(i, favorite = false) {
       i.title,
       `<div class="cover ${i.cover || 'alpine'}"></div><div class="card-base">
        ${typeIcon(i.type)}<div class="clip"><strong class="clip">${esc(i.title)}</strong>
-       <div class="sub clip">${caption}</div></div></div>`,
+       <div class="sub clip">${attachmentBadge(i)}${caption}</div></div></div>`,
       'card-link',
       i.id
     )}
@@ -193,7 +193,7 @@ function row(i) {
   const c = collection(i.collectionId);
   const date = i.deletedAt || i.updatedAt;
   return `<div class="doc-row" data-open="${i.id}">
-    ${act('open', i.title, typeIcon(i.type) + `<span class="clip">${esc(i.title)}</span>`, 'doc-title', i.id)}
+    ${act('open', i.title, typeIcon(i.type) + `<span class="clip">${esc(i.title)}</span>` + attachmentBadge(i), 'doc-title', i.id)}
     <span class="doc-folder">${c ? folder(c) : ''}<span class="clip">${esc(c?.name || 'Unfiled')}</span></span>
     <span class="kind ${i.type}">${types[i.type].name}</span>
     <span class="time" title="${esc(new Date(date).toLocaleString())}">${age(date)}</span>
@@ -400,7 +400,9 @@ function detail(i) {
     ${
       i.deletedAt
         ? act('restore', 'Restore', 'Restore', 'primary', i.id)
-        : favoriteButton(i) + act('edit', 'Edit', icon('pencil', 15) + 'Edit', 'secondary', i.id)
+        : favoriteButton(i) +
+          attachButton() +
+          act('edit', 'Edit', icon('pencil', 15) + 'Edit', 'secondary', i.id)
     }
     ${small('item-menu', 'Document options', 'ellipsis', i.id)}</div>
     <div class="article-top">
@@ -423,6 +425,7 @@ function detail(i) {
     </section>`
         : ''
     }
+    ${attachmentSection(i)}
     ${
       i.type === 'asset'
         ? assetCredentials(
@@ -533,6 +536,7 @@ function editView() {
     </div>
     <textarea id="body" aria-label="Document body" placeholder="${i.type === 'article' ? 'Start writing… Markdown is supported.' : 'Additional notes…'}" rows="${i.type === 'article' ? 11 : 5}">${esc(i.body)}</textarea>
     <article id="preview" class="prose" hidden></article></div>
+    ${attachmentSection(i, true)}
     <details class="link-editor" ${i.links.length || i.type === 'credential' ? 'open' : ''}>
       <summary>${i.type === 'credential' ? 'Linked assets & documents' : i.type === 'asset' ? 'Credentials & related documents' : 'Related documents'} <span class="count" id="related-count">${i.links.length}</span></summary>
       ${
@@ -722,6 +726,7 @@ function confirmAction(title, detail, label, callback) {
 }
 function confirmDiscard(next) {
   confirmAction('Discard changes?', 'Your unsaved edits will be lost.', 'Discard', () => {
+    api.discardAttachments().catch(fail);
     editor = null;
     next();
   });
@@ -772,7 +777,8 @@ function settings() {
     'Settings',
     `${securitySettings()}
     <h3>Library & backups</h3>
-    <p>Folio keeps up to seven daily backups and seven copies from before imports. Encrypted backups can include deleted documents and credentials.</p>
+    <p>Folio keeps up to seven daily backups and seven copies from before imports. Backups include attachments and may contain deleted records.</p>
+    <p>Attachments use ${fileSize(attachmentBytes())} of 100 MiB, including trash.</p>
     <div class="settings-actions">
     ${option('export', 'Export backup', 'download')}
     ${option('import', 'Import backup', 'upload')}
@@ -784,14 +790,14 @@ function settings() {
       ${act('remove-examples', 'Remove examples', 'Remove examples', 'secondary')}`
         : ''
     }
-    <div class="about">Folio 1.1.0 <span>·</span> ${key} K to search <span>·</span> ${key} N to create</div>`,
+    <div class="about">Folio 1.2.0 <span>·</span> ${key} K to search <span>·</span> ${key} N to create</div>`,
     'settings'
   );
 }
 function search() {
   modal(
     'Search library',
-    `<div class="search-field">${icon('search')}<input type="search" id="query" placeholder="Search documents, collections, tags and more" aria-label="Search library"></div>
+    `<div class="search-field">${icon('search')}<input type="search" id="query" placeholder="Search documents, filenames, tags and more" aria-label="Search library"></div>
     <div id="matches"></div>`,
     'search-modal'
   );
@@ -908,6 +914,14 @@ async function handle(button) {
     render();
   }
   switch (action) {
+    case 'attach':
+      return attachFiles();
+    case 'preview-file':
+      return previewAttachment(id);
+    case 'save-file':
+      return saveFile(id);
+    case 'remove-file':
+      return removeAttachment(id);
     case 'collapse':
       document.body.classList.toggle('collapsed');
       break;

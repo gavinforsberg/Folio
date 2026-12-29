@@ -13,10 +13,22 @@ const {
   timingSafeEqual,
   createHash,
 } = require('node:crypto');
-const { FolioError, check, validate, decode, checkSize, MAX_BYTES } = require('./validation.cjs');
+const {
+  FolioError,
+  check,
+  validate,
+  decode,
+  checkSize,
+  MAX_BYTES,
+  MAX_FILES,
+  checkFile,
+  attachmentIndex,
+} = require('./validation.cjs');
 
-// Version 1 fixes the algorithm and resource limits. Never accept KDF parameters from a backup.
+// Both versions use the same fixed algorithm and KDF parameters. Version 2
+// appends binary attachments inside the authenticated, encrypted payload.
 const MAGIC = Buffer.from('FOLIO\x00\x01\x00', 'binary');
+const BUNDLE = Buffer.from('FOLIO\x00\x02\x00', 'binary');
 const SALT = 16,
   NONCE = 12,
   TAG = 16;
@@ -53,28 +65,44 @@ async function makeKey(password, salt = randomBytes(SALT)) {
 }
 
 function saltOf(buffer) {
+  const magic = buffer.subarray(0, MAGIC.length);
   check(
-    buffer.length > HEADER + TAG && buffer.subarray(0, MAGIC.length).equals(MAGIC),
+    buffer.length >= HEADER + TAG && (magic.equals(MAGIC) || magic.equals(BUNDLE)),
     'Expected an encrypted Folio file. The file may be damaged.'
   );
   return buffer.subarray(MAGIC.length, PREFIX);
 }
 
+function encrypt(parts, session, purpose, magic = MAGIC) {
+  const iv = randomBytes(NONCE);
+  const header = Buffer.concat([magic, session.salt, iv]);
+  const cipher = createCipheriv('aes-256-gcm', session.key, iv, { authTagLength: TAG });
+  cipher.setAAD(Buffer.concat([header, Buffer.from(purpose)]));
+  return Buffer.concat([
+    header,
+    ...parts.map((part) => cipher.update(part)),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]);
+}
+
 function seal(value, session, purpose = 'library') {
-  const plain = Buffer.from(JSON.stringify(value));
+  const { files, ...metadata } = value;
+  const plain = Buffer.from(JSON.stringify(metadata));
   try {
     checkSize(plain.length - OVERHEAD);
-    const iv = randomBytes(NONCE);
-    const header = Buffer.concat([MAGIC, session.salt, iv]);
-    const cipher = createCipheriv('aes-256-gcm', session.key, iv, { authTagLength: TAG });
-    cipher.setAAD(Buffer.concat([header, Buffer.from(purpose)]));
-    return Buffer.concat([header, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+    if (!files?.size) return encrypt([plain], session, purpose);
+    // A 4-byte JSON length, the metadata, then each file in first-reference order.
+    // No base64 expansion or additional plaintext files on disk.
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(plain.length);
+    return encrypt([length, plain, ...files.values()], session, purpose, BUNDLE);
   } finally {
     plain.fill(0);
   }
 }
 
-function unseal(bytes, session, purpose = 'library') {
+function decrypt(bytes, session, purpose) {
   check(saltOf(bytes).equals(session.salt), BAD_PASSWORD);
   const cipher = createDecipheriv('aes-256-gcm', session.key, bytes.subarray(PREFIX, HEADER), {
     authTagLength: TAG,
@@ -84,8 +112,38 @@ function unseal(bytes, session, purpose = 'library') {
   const data = cipher.update(bytes.subarray(HEADER, -TAG));
   try {
     cipher.final(); // Authenticate before parsing or returning any plaintext.
-    return JSON.parse(data.toString('utf8'));
+    return data;
   } catch {
+    data.fill(0);
+    throw new FolioError(BAD_PASSWORD);
+  }
+}
+
+// Pass a file ID for a single preview, or null for metadata-only lookups.
+// Always authenticate the entire container before reading any of it.
+function unseal(bytes, session, purpose = 'library', requestedFile = undefined) {
+  const data = decrypt(bytes, session, purpose);
+  try {
+    const bundled = bytes.subarray(0, MAGIC.length).equals(BUNDLE);
+    const start = bundled ? 4 : 0;
+    let offset = bundled ? start + data.readUInt32BE() : data.length;
+    checkSize(offset - start - OVERHEAD);
+    check(offset <= data.length, BAD_PASSWORD);
+    const value = JSON.parse(data.toString('utf8', start, offset));
+    if (bundled) {
+      validate(value.state);
+      value.files = new Map();
+      for (const { id, size } of attachmentIndex(value.state.items).values()) {
+        check(offset + size <= data.length, 'An attachment is incomplete.');
+        if (requestedFile === undefined || requestedFile === id)
+          value.files.set(id, Buffer.from(data.subarray(offset, offset + size)));
+        offset += size;
+      }
+      check(offset === data.length, 'Invalid attachment data.');
+    }
+    return value;
+  } catch (error) {
+    if (error instanceof FolioError) throw error;
     throw new FolioError(BAD_PASSWORD);
   } finally {
     data.fill(0);
@@ -105,7 +163,16 @@ function checked(payload, allowEmpty = false) {
       ),
     'A credential is missing its password. Enter the password and try again.'
   );
-  return { state, secrets };
+  const index = attachmentIndex(state?.items || []);
+  const files = payload.files ?? new Map();
+  check(files instanceof Map && files.size === index.size, 'An attachment is missing or invalid.');
+  const ordered = new Map();
+  for (const { id, size } of index.values()) {
+    const bytes = files.get(id);
+    check(Buffer.isBuffer(bytes) && bytes.length === size, 'An attachment is incomplete.');
+    ordered.set(id, bytes);
+  }
+  return ordered.size ? { state, secrets, files: ordered } : { state, secrets };
 }
 
 function localDay(now) {
@@ -115,15 +182,41 @@ function localDay(now) {
 function read(file, plain = false) {
   const stat = fs.lstatSync(file);
   check(stat.isFile(), 'Choose a regular file.');
-  checkSize(stat.size - (plain ? 0 : HEADER + TAG + OVERHEAD));
+  if (plain) checkSize(stat.size);
+  else
+    check(
+      stat.size <= MAX_BYTES + HEADER + TAG + OVERHEAD + 4 + MAX_FILES,
+      'This Folio file is too large.'
+    );
   return fs.readFileSync(file);
+}
+
+// Verify large snapshots one chunk at a time instead of loading a second copy.
+function matches(file, bytes) {
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.size !== bytes.length) return false;
+  const chunk = Buffer.alloc(Math.min(1024 * 1024, bytes.length));
+  const fd = fs.openSync(file, 'r');
+  try {
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = fs.readSync(fd, chunk, 0, Math.min(chunk.length, bytes.length - offset));
+      if (!count || !chunk.subarray(0, count).equals(bytes.subarray(offset, offset + count)))
+        return false;
+      offset += count;
+    }
+    return fs.fstatSync(fd).size === offset;
+  } finally {
+    chunk.fill(0);
+    fs.closeSync(fd);
+  }
 }
 
 function atomicWrite(file, bytes) {
   const temp = path.join(path.dirname(file), '.folio-' + randomUUID() + '.tmp');
   try {
     fs.writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600, flush: true });
-    check(read(temp).equals(bytes), 'Could not verify the saved file.');
+    check(matches(temp, bytes), 'Could not verify the saved file.');
     fs.renameSync(temp, file);
   } finally {
     try {
@@ -166,11 +259,14 @@ function openStore(folder, clock = () => new Date()) {
   const legacy = path.join(folder, 'folio.sqlite3');
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   let key, current, lastDay;
+  // Selected files stay encrypted in memory while editing. Only IDs, sizes
+  // and basenames go to the editor, even during the auto-lock draft handoff.
+  const staged = new Map();
   let epoch = 0;
   const requireOpen = () => check(key && current, 'Unlock Folio first.');
   function assertFresh() {
     requireOpen();
-    check(read(vault).equals(current), STALE);
+    check(matches(vault, current), STALE);
   }
   function managed(ext) {
     if (!fs.existsSync(backups)) return [];
@@ -204,8 +300,7 @@ function openStore(folder, clock = () => new Date()) {
 
   // A pending migration list is authenticated inside the vault. Only the exact old files
   // verified at setup can be removed, even if power was lost between the two phases.
-  function finishMigration(session, bytes) {
-    const value = unseal(bytes, session);
+  function finishMigration(session, bytes, value = unseal(bytes, session)) {
     if (!value.pending) return bytes;
     for (const { name, hash } of value.pending) {
       check(
@@ -282,9 +377,12 @@ function openStore(folder, clock = () => new Date()) {
     const bytes = read(vault);
     const next = await makeKey(password, saltOf(bytes));
     try {
-      check(token === epoch && read(vault).equals(bytes), STALE);
-      const data = checked(unseal(bytes, next), true);
-      current = finishRotation(next, finishMigration(next, bytes));
+      check(token === epoch && matches(vault, bytes), STALE);
+      const payload = unseal(bytes, next);
+      const data = checked(payload, true);
+      current = payload.pending
+        ? finishMigration(next, bytes, payload)
+        : finishRotation(next, bytes, payload);
       key = next;
       return data.state;
     } finally {
@@ -299,7 +397,70 @@ function openStore(folder, clock = () => new Date()) {
     return value.state;
   }
 
-  function save(state, { secretUpdate, importing = false, secrets } = {}) {
+  function stageAttachments(paths, keep = []) {
+    requireOpen();
+    const retained = new Set(keep);
+    const selected = paths.map((file) => {
+      const stat = fs.lstatSync(file);
+      check(stat.isFile(), 'Choose regular files, without shortcuts or symbolic links.');
+      const info = { id: randomUUID(), name: path.basename(file), size: stat.size };
+      checkFile(info);
+      return { file, info };
+    });
+    const pending = [...staged.values()].filter(({ info }) => retained.has(info.id));
+    attachmentIndex([{ attachments: [...pending, ...selected].map(({ info }) => info) }]);
+    const additions = selected.map(({ file, info }) => {
+      const fd = fs.openSync(file, 'r');
+      const bytes = Buffer.alloc(info.size);
+      try {
+        let offset = 0;
+        while (offset < bytes.length) {
+          const n = fs.readSync(fd, bytes, offset, bytes.length - offset);
+          check(n > 0, 'A selected file changed. Choose it again.');
+          offset += n;
+        }
+        check(fs.fstatSync(fd).size === info.size, 'A selected file changed. Choose it again.');
+        return { info, encrypted: encrypt([bytes], key, 'attachment:' + info.id) };
+      } finally {
+        bytes.fill(0);
+        fs.closeSync(fd);
+      }
+    });
+    staged.clear();
+    for (const entry of [...pending, ...additions]) staged.set(entry.info.id, entry);
+    return additions.map(({ info }) => ({ ...info }));
+  }
+  function attachment(itemId, fileId, metadataOnly = false) {
+    requireOpen();
+    const { state, files } = unseal(current, key, 'library', metadataOnly ? null : fileId);
+    const item = state?.items.find((item) => item.id === itemId && !item.deletedAt);
+    const info = item?.attachments?.find((file) => file.id === fileId);
+    check(info && (metadataOnly || files?.has(fileId)), 'Choose an attachment on an active record.');
+    if (metadataOnly) return info;
+    return { ...info, bytes: files.get(fileId) };
+  }
+  function exportAttachment(itemId, fileId, destination) {
+    const file = attachment(itemId, fileId);
+    try {
+      checkFile({ id: file.id, size: file.size, name: path.basename(destination) });
+      check(
+        path.extname(file.name).toLowerCase() === path.extname(destination).toLowerCase(),
+        'Keep the original attachment extension.'
+      );
+      const relative = path.relative(
+        fs.realpathSync(folder),
+        fs.realpathSync(path.dirname(destination))
+      );
+      check(
+        relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative),
+        'Choose a location outside the Folio data folder.'
+      );
+      atomicWrite(destination, file.bytes);
+    } finally {
+      file.bytes.fill(0);
+    }
+  }
+  function save(state, { secretUpdate, importing = false, secrets, files } = {}) {
     assertFresh();
     validate(state);
     const previous = unseal(current, key);
@@ -311,7 +472,22 @@ function openStore(folder, clock = () => new Date()) {
       else if (Object.hasOwn(source, item.id)) nextSecrets[item.id] = source[item.id];
     }
     if (secretUpdate) check(Object.hasOwn(nextSecrets, secretUpdate.id), 'Select a credential first.');
-    const data = checked({ state, secrets: nextSecrets });
+    const sourceFiles = importing ? files : previous.files;
+    const originals = attachmentIndex(importing ? state.items : previous.state?.items || []);
+    const nextFiles = new Map();
+    for (const info of attachmentIndex(state.items).values()) {
+      const pending = !importing && staged.get(info.id);
+      const original = pending?.info ?? originals.get(info.id);
+      check(
+        original?.name === info.name && original.size === info.size,
+        'Choose the missing attachment again before saving.'
+      );
+      nextFiles.set(
+        info.id,
+        pending ? decrypt(pending.encrypted, key, 'attachment:' + info.id) : sourceFiles?.get(info.id)
+      );
+    }
+    const data = checked({ state, secrets: nextSecrets, files: nextFiles });
     checkSize(
       Buffer.byteLength(JSON.stringify(state)) + Buffer.byteLength(JSON.stringify(nextSecrets)) - 2
     );
@@ -324,11 +500,12 @@ function openStore(folder, clock = () => new Date()) {
     atomicWrite(vault, next);
     current = next;
     lastDay = day;
+    staged.clear();
   }
 
   function reveal(id) {
     requireOpen();
-    const { state, secrets } = unseal(current, key);
+    const { state, secrets } = unseal(current, key, 'library', null);
     check(
       state?.items.some((i) => i.type === 'credential' && i.id === id && !i.deletedAt) &&
         Object.hasOwn(secrets, id),
@@ -364,8 +541,7 @@ function openStore(folder, clock = () => new Date()) {
 
   // Stage new encrypted recovery files first. Commit the new vault once, then finish
   // the renames. Unlock can finish an interrupted rotation using only the new password.
-  function finishRotation(session, bytes) {
-    const value = unseal(bytes, session);
+  function finishRotation(session, bytes, value = unseal(bytes, session)) {
     if (!value.rotation) return bytes;
     for (const { name, staged, digest } of value.rotation) {
       check(
@@ -442,10 +618,11 @@ function openStore(folder, clock = () => new Date()) {
       }
     }
   }
-  function close() {
+  function close(keepDraft = false) {
     epoch++;
+    if (!keepDraft) staged.clear();
     try {
-      if (lastDay && key && read(vault).equals(current)) snapshot('daily', lastDay, current);
+      if (lastDay && key && matches(vault, current)) snapshot('daily', lastDay, current);
     } finally {
       key?.key.fill(0);
       key = current = lastDay = null;
@@ -457,6 +634,10 @@ function openStore(folder, clock = () => new Date()) {
     unlock,
     load,
     save,
+    stageAttachments,
+    discardAttachments: () => staged.clear(),
+    attachment,
+    exportAttachment,
     close,
     exportBackup,
     readBackup,

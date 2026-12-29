@@ -10,6 +10,14 @@ test('search across folders, metadata and steps excludes trash', () => {
   state.items[0].deletedAt = new Date().toISOString();
   assert.equal(lib.find(state, 'wifi').length, 0);
 });
+test('filename search finds the owning record and excludes trash', () => {
+  const state = lib.starter();
+  const item = state.items.find((entry) => entry.id === 'sample-nas');
+  item.attachments = [{ id: crypto.randomUUID(), name: 'WARRANTY receipt.pdf', size: 42 }];
+  assert.deepEqual(lib.find(state, 'warranty .PDF synology'), [item]);
+  item.deletedAt = new Date().toISOString();
+  assert.deepEqual(lib.find(state, 'receipt.pdf'), []);
+});
 test('editing a sample keeps relationships and survives example removal', () => {
   const state = lib.starter();
   const [first, second] = state.items;

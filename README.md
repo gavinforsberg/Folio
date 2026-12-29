@@ -1,27 +1,28 @@
 # Folio
 
-An encrypted, offline library for personal documentation, equipment records, credentials and checklists on Windows and macOS.
+An encrypted, offline library for personal documentation, equipment records, attachments, credentials and checklists on Windows and macOS.
 
 [![Latest release](https://img.shields.io/github/v/release/gavinforsberg/Folio)](https://github.com/gavinforsberg/Folio/releases/latest)
 [![Desktop](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml/badge.svg)](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml)
 [![Platforms](https://img.shields.io/badge/desktop-Windows%20%7C%20macOS-3167ed)](docs/quickstart.md)
 
-| Folio 1.1.0 | Download | Installation |
+| Folio 1.2.0 | Download | Installation |
 | --- | --- | --- |
-| Windows 11 x64 | [Windows Setup (.exe)](https://github.com/gavinforsberg/Folio/releases/download/v1.1.0/Folio-Windows-x64-Setup.exe) | Run Setup and open **Folio** from Start. |
-| macOS 13+ · Apple silicon and Intel | [Universal Mac app (.zip)](https://github.com/gavinforsberg/Folio/releases/download/v1.1.0/Folio-Mac-Universal.zip) | Open the ZIP, then drag **Folio.app** to **Applications**. |
+| Windows 11 x64 | [Windows Setup (.exe)](https://github.com/gavinforsberg/Folio/releases/download/v1.2.0/Folio-Windows-x64-Setup.exe) | Run Setup and open **Folio** from Start. |
+| macOS 13+ · Apple silicon and Intel | [Universal Mac app (.zip)](https://github.com/gavinforsberg/Folio/releases/download/v1.2.0/Folio-Mac-Universal.zip) | Open the ZIP, then drag **Folio.app** to **Applications**. |
 
-Both downloads lack a publisher signature. The Mac app is unnotarized. Your operating system may warn or prevent launch. Review the [release notes and checksums](https://github.com/gavinforsberg/Folio/releases/tag/v1.1.0) before installing.
+Both downloads lack a publisher signature. The Mac app is unnotarized. Your operating system may warn or prevent launch. Review the [release notes and checksums](https://github.com/gavinforsberg/Folio/releases/tag/v1.2.0) before installing.
 
-See the [Quick Start](docs/quickstart.md) to set up your master password, upgrade from 1.0 or transfer a library. **Folio cannot reset a forgotten master password.** Keep a copy somewhere safe outside Folio.
+See the [Quick Start](docs/quickstart.md) to set up your master password, upgrade an older library or transfer a library. **Folio cannot reset a forgotten master password.** Keep a copy somewhere safe outside Folio.
 
 ## Overview
 
-Start with a home storage server. Record its model, location and address, then link its login, network guide and monthly backup checklist. When you need to restore a file, you can find the procedure and sign-in details from the server record.
+Start with a home storage server. Record its model, location and address, attach the manual, then link its login, network guide and monthly backup checklist. When you need to restore a file, you can find the procedure and sign-in details from the server record.
 
 <img src="./docs/preview.png" alt="Folio Library with landscape covers for three favorites, a list of documents and five example collections" width="1000">
 
 - **Articles** support Markdown headings, lists, emphasis, code, quotations, web links and a preview.
+- **Attachments** keep manuals, receipts, photos and other files with a record. Search by filename and preview PDFs, images and text locally.
 - **Assets** hold custom fields alongside your notes. Search can find a device by an address or model number.
 - **Credentials** store a username, password, login URL and notes. Link a credential to multiple assets and update the password in one place.
 - **Checklists** remember completed steps between sessions. Reset a list when you want to use it again.
@@ -33,11 +34,13 @@ Folio has not received an independent security audit. Encryption protects saved 
 
 ## Status & roadmap
 
-### New in Folio v1.1.0
+### New in Folio v1.2.0
 
-- Lock manually or let Folio lock after five minutes of inactivity, when the computer locks or when it sleeps.
-- Generate passwords, reveal them briefly or copy them from a linked credential.
-- Convert the 1.0 database and automatic recovery copies to encrypted files. Previously exported JSON files remain unencrypted.
+- Choose **Attach files** on an article, asset, checklist or credential. Folio saves an encrypted copy and includes it in backups.
+- Select a PDF, text file or supported image to preview it without exporting. Use **Save a copy** for an unencrypted file you can open in another app.
+- Attach up to 25 MiB per file and 100 MiB across the library. [See supported formats and upgrade notes](docs/quickstart.md#attach-documents-and-images).
+
+<img src="./docs/attachments.png" alt="A home network article with an equipment manual, maintenance notes and a network diagram attached" width="1000">
 
 ### Possible next steps
 
