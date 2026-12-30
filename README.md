@@ -3,8 +3,11 @@
 An encrypted, offline library for personal documentation, equipment records, attachments, credentials and checklists on Windows and macOS.
 
 [![Latest release](https://img.shields.io/github/v/release/gavinforsberg/Folio)](https://github.com/gavinforsberg/Folio/releases/latest)
-[![Desktop](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml/badge.svg)](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml)
-[![Platforms](https://img.shields.io/badge/desktop-Windows%20%7C%20macOS-3167ed)](docs/quickstart.md)
+[![Build and tests](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml/badge.svg)](https://github.com/gavinforsberg/Folio/actions/workflows/build.yml)
+[![License](https://img.shields.io/badge/license-MIT-037c61)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-3167ed)](#install)
+
+## Install
 
 | Folio 1.3.0 | Download | Installation |
 | --- | --- | --- |
@@ -76,3 +79,7 @@ Include the platform, Folio version and steps to reproduce a problem in [an issu
 ## Acknowledgments
 
 Folio follows the offline desktop approach of [Savor](https://github.com/gavinforsberg/Savor). It uses [Electron](https://github.com/electron/electron), [Inter](assets/Inter-LICENSE.txt) and [Lucide](assets/Lucide-LICENSE.txt). The landscape illustrations were generated for Folio.
+
+## License
+
+Folio is available under the [MIT License](LICENSE).
