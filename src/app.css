@@ -108,11 +108,7 @@ button:active {
 }
 button,
 .card {
-  transition:
-    background 0.14s,
-    color 0.14s,
-    border-color 0.14s,
-    box-shadow 0.14s;
+  transition: box-shadow 0.14s;
 }
 hr,
 .divider {
@@ -334,7 +330,7 @@ nav {
 .nav,
 .folder-row {
   width: 100%;
-  min-height: 40px;
+  min-height: 36px;
   text-align: left;
   flex: none;
   border-radius: 8px;
@@ -368,7 +364,7 @@ nav {
   font-weight: 610;
 }
 nav .divider {
-  margin: 22px 10px 14px;
+  margin: 15px 10px 10px;
   background: #e2e6ed;
 }
 .nav-heading {
@@ -1279,7 +1275,7 @@ dialog .end {
 .file-type {
   display: grid;
   place-items: center;
-  width: 52px;
+  width: 64px;
   height: 36px;
   border-radius: 7px;
   font-size: 10px;
@@ -1376,6 +1372,13 @@ progress::-webkit-progress-value {
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   margin: 21px 0;
+}
+.metadata.device-fields {
+  margin: 12px 0 6px;
+  row-gap: 12px;
+}
+.device-fields label {
+  min-width: 0;
 }
 .metadata label,
 .credential-form > label,
@@ -1598,5 +1601,101 @@ progress::-webkit-progress-value {
   }
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.directory .section-title {
+  margin-bottom: 14px;
+  gap: 10px;
+}
+.folder-line {
+  display: grid;
+  grid-template-columns: minmax(145px, 2.1fr) repeat(4, minmax(85px, 1fr)) 84px;
+  align-items: center;
+  text-align: center;
+  padding: 0 16px;
+  min-height: 55px;
+}
+.folder-line + .folder-line {
+  border-top: 1px solid var(--line);
+}
+.folder-line.table-head {
+  min-height: 38px;
+}
+.folder-line.table-head span:first-child {
+  text-align: left;
+}
+.folder-line button {
+  height: 100%;
+  min-width: 0;
+  font-size: 13.5px;
+}
+.folder-line .folder-title {
+  font-weight: 590;
+  gap: 12px;
+}
+.folder-total,
+.folder-stat {
+  justify-content: center;
+}
+.folder-line .kind {
+  min-width: 30px;
+  text-align: center;
+  justify-self: center;
+}
+.folder-total .icon {
+  color: var(--sub);
+}
+.folder-line:not(.table-head):hover {
+  background: var(--muted);
+}
+.folder-stat:hover :is(.kind, .sub) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.folder-tabs {
+  display: flex;
+  gap: clamp(10px, 2vw, 32px);
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 22px;
+}
+.folder-tabs button {
+  color: var(--sub);
+  font-size: 13px;
+  gap: 6px;
+  border-bottom: 2px solid transparent;
+  padding: 4px 0 12px;
+}
+.folder-tabs button span {
+  font-size: 11px;
+  background: var(--muted);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+.folder-tabs button.current,
+.folder-tabs button:hover {
+  color: light-dark(#245bd6, #a9c4ff);
+  border-color: currentColor;
+}
+.folder-back {
+  margin: 0 0 10px -8px;
+}
+@media (max-width: 1020px) {
+  .folder-line {
+    grid-template-columns: minmax(105px, 1.7fr) 0.84fr 0.85fr 1.2fr 1.1fr 0.7fr;
+    padding: 0 9px;
+  }
+  .folder-line.table-head {
+    font-size: 11px;
+  }
+  .folder-title {
+    gap: 6px;
+  }
+  .folder-tabs {
+    gap: 10px;
+  }
+  .folder-tabs button {
+    font-size: 12px;
   }
 }

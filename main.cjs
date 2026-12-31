@@ -259,7 +259,7 @@ handle(
       title: 'Attach files to Folio',
       buttonLabel: 'Attach',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Documents and images', extensions: DOCUMENT_TYPES }],
+      filters: [{ name: 'Documents, images, configurations and backups', extensions: DOCUMENT_TYPES }],
     });
     if (result.canceled || generation !== token || locking) return [];
     return store.stageAttachments(result.filePaths, keep);

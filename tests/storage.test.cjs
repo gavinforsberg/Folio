@@ -640,3 +640,48 @@ test('attachment limits, identity, discard, filenames and export boundaries are 
   assert.throws(() => store.exportAttachment(item.id, id, path.join(folder, 'folio.vault')), FolioError);
   assert.deepEqual(store.load(), state);
 });
+
+test('network configurations stay encrypted and survive backup, restore and export byte for byte', async (t) => {
+  const src = sandbox(t),
+    dest = sandbox(t),
+    store = src.open(),
+    restored = dest.open();
+  await store.setup(master);
+  await restored.setup(nextMaster);
+  const state = sample(),
+    asset = state.items[1];
+  const marker = 'synthetic network backup data';
+  const types = [
+    'unifi',
+    'UNF',
+    'cfg',
+    'conf',
+    'config',
+    'ovpn',
+    'bin',
+    'backup',
+    'zip',
+    'tar.gz',
+    'rsc',
+    'yaml',
+    'ini',
+    'properties',
+  ];
+  const sources = types.map((ext, i) => {
+    const file = path.join(dest.folder, 'Test config.' + ext);
+    fs.writeFileSync(file, Buffer.concat([Buffer.from(marker), Buffer.from([0, i, 253, 254])]));
+    return file;
+  });
+  asset.attachments = store.stageAttachments(sources);
+  store.save(state);
+  store.exportBackup(src.exportFile);
+  store.close();
+  checkFiles(src.folder, [marker, 'Test config.']);
+  const data = await restored.readBackup(src.exportFile, master);
+  restored.save(data.state, { importing: true, files: data.files, secrets: data.secrets });
+  for (const [i, file] of asset.attachments.entries()) {
+    const output = path.join(src.folder, file.name);
+    restored.exportAttachment(asset.id, file.id, output);
+    assert.deepEqual(fs.readFileSync(output), fs.readFileSync(sources[i]));
+  }
+});

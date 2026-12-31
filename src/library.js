@@ -197,7 +197,7 @@ const library = (() => {
         'Getting started with Folio',
         4,
         5800,
-        'Choose **New document** for an article, or use the arrow beside it to add an asset, checklist or credential.\n\n## Organize your library\nCreate a collection with the plus next to Collections. Star a document to keep it on the Library page. Edit its cover to pick a different landscape.\n\n## Find and connect\nUse the search box for titles, text, tags, steps or fields. In the editor, choose **Related documents** to connect a guide to the equipment it describes.\n\n## Store a login\nOpen an asset and choose **Add credential** to link a new login. The password stays hidden until you reveal it. Keep passwords in the password field, since other fields are searchable.\n\n## Start fresh\nOpen **Settings** to remove the unedited examples. Edits to a sample turn it into your own document. You can also export an encrypted backup there.\n\n> Keep your master password in a safe place. You need it to open your library and its backups.',
+        'Choose **New document** for an article, or use the arrow beside it to add an asset, checklist or credential.\n\n## Organize your library\nChoose **New folder** in Library. Open a folder or select a count to see just its assets, articles, credentials or checklists. Star a document to keep it on the Library page. Edit its cover to pick a different landscape.\n\n## Find and connect\nUse the search box for titles, text, tags, steps or fields. In the editor, choose **Related documents** to connect a guide to the equipment it describes.\n\n## Store a login\nOpen an asset and choose **Add credential** to link a new login. The password stays hidden until you reveal it. Keep passwords in the password field, since other fields are searchable.\n\n## Start fresh\nOpen **Settings** to remove the unedited examples. Edits to a sample turn it into your own document. You can also export an encrypted backup there.\n\n> Keep your master password in a safe place. You need it to open your library and its backups.',
         ['folio', 'guide']
       ),
       example(
@@ -229,6 +229,61 @@ const library = (() => {
   }
 
   // Treat relationships as bidirectional, even if only one item stores the ID.
+  const deviceTypes = [
+    'Router',
+    'Firewall',
+    'Switch',
+    'AP',
+    'NAS',
+    'UPS',
+    'DVR',
+    'NVR',
+    'Printer',
+    'Server',
+    'Modem',
+    'Gateway',
+    'Camera',
+    'Controller',
+    'Workstation',
+    'Laptop',
+    'Other',
+  ];
+  const assetDefaults = [
+    ['device', 'Device type', 'Choose or type a device'],
+    ['ip', 'IP address', '192.168.1.1'],
+    ['manufacturer', 'Manufacturer', 'Manufacturer'],
+    ['model', 'Model', 'Model name or number'],
+    ['serial', 'Serial number', 'Serial number'],
+    ['mac', 'MAC address', '00:11:22:33:44:55'],
+    ['hostname', 'Hostname', 'gateway.local'],
+    ['location', 'Location', 'Room or rack'],
+  ];
+
+  // Reuse existing fields. Keep original labels, repeated fields and custom values.
+  function assetForm(fields) {
+    const custom = fields.slice();
+    const standard = assetDefaults.map(([id, label, hint]) => {
+      const index = custom.findIndex((f) => f.label.trim().toLowerCase() === label.toLowerCase());
+      const existing = index < 0 ? null : custom.splice(index, 1)[0];
+      return { id, label: existing?.label ?? label, hint, value: existing?.value ?? '' };
+    });
+    return { standard, custom };
+  }
+
+  function folderSummary(state) {
+    const groups = new Map();
+    for (const folder of [...state.collections, { id: '', name: 'Unfiled', color: colors[5] }]) {
+      groups.set(folder.id, { folder, total: 0, article: 0, asset: 0, checklist: 0, credential: 0 });
+    }
+    for (const item of state.items) {
+      if (item.deletedAt) continue;
+      const group = groups.get(item.collectionId || '');
+      group.total++;
+      group[item.type]++;
+    }
+    return [...groups.values()];
+  }
+
   function related(state, item) {
     const chosen = new Set(item.links);
     return state.items.filter(
@@ -303,6 +358,10 @@ const library = (() => {
     starter,
     find,
     related,
+    deviceTypes,
+    assetDefaults,
+    assetForm,
+    folderSummary,
     remove,
     keepExample,
     validCredentialUrl,

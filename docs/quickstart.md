@@ -24,23 +24,35 @@ Windows Setup uses the current installation folder. On macOS, keep **Folio.app**
 
 Update checks run only when requested. GitHub receives normal network requests for the release and files. Folio sends no library data, passwords or account tokens. Locking the library cancels a pending check or download. If verification fails, Folio stops before installation. Try again later or review the [release page](https://github.com/gavinforsberg/Folio/releases/latest).
 
+## Choose an appearance
+
+Open **Settings → Appearance**. **System** follows your computer as it changes between light and dark. Choose **Light** or **Dark** to keep one look on this device, including on the lock screen.
+
+## Browse by folder
+
+**Library** shows your favorites and one row per folder. Existing collections appear as folders automatically. Select a folder name to see everything in it, or choose a count to open one category. Use the tabs to switch categories within the folder. **Unfiled** holds records without a folder. Choose **All documents** in the sidebar to browse across folders.
+
 ## Explore the example library
 
 Open **Home network overview**, then scroll down to **Related documents**. Open **Synology NAS** and follow the link to **Monthly backup routine**. Check off a step, close the document and reopen it. The step stays checked until you clear it or choose **Reset**.
 
-New libraries include 12 examples. To clear them, choose **Settings → Remove examples** and review the confirmation. Saving edits, moving an example to another collection or changing its checklist turns it into your own document. Starring an example alone does not keep it. The five starter collections remain, and you can rename or remove them from their **…** menus.
+New libraries include 12 examples. To clear them, choose **Settings → Remove examples** and review the confirmation. Saving edits, moving an example to another folder or changing its checklist turns it into your own document. Starring an example alone does not keep it. The five starter folders remain, and you can rename or remove them from their **…** menus.
 
 ## Build your own set of records
 
-1. Use **+** beside **Collections** to create a collection such as **Home network**.
-2. Open that collection and use the arrow beside **New document** to choose **Asset**. Add a title and field names such as **Model**, **Location** and **IP address**. Select **Save document**.
-3. Return to the collection. Choose **New document** to write an article, such as **How to restore a file**. Use **Preview** to check its formatting.
+1. Use **+** beside **Folders** to create a folder such as **Home network**.
+2. Open that folder, choose **Assets**, then **New asset**. Add a title. Select a device type or type your own. Fill in any IP address, manufacturer, model, serial number, MAC address, hostname or location you want to track. Choose **Add field** for custom details. Select **Save document**.
+3. Return to the folder. Choose **Articles → New article** to write an article, such as **How to restore a file**. Use **Preview** to check its formatting.
 4. Expand **Related documents**, search for your asset and select it. Save the article. Each document now links to the other.
-5. Choose **Checklist** from the same menu to make a reusable list. Press Enter in a step to add another. Use the arrow controls to reorder your steps.
+5. Choose **Checklists → New checklist** in the folder to make a reusable list. Press Enter in a step to add another. Use the arrow controls to reorder your steps.
 
 Use the star on a document to add it to Favorites. Library shows up to three favorites. **View all** opens the full list. Pick a landscape under **Card cover** in the editor to change a card's artwork.
 
+![Editing a network asset in dark mode](asset.png)
+
 ## Attach documents and images
+
+Before attaching a network config, update Folio to **1.4 or later** on every device that will open the library or restore a backup. Older versions can reject records with newer file extensions. Configs can contain passwords or keys. Folio encrypts them with your other attachments and keeps them in encrypted backups. Keep the original and any exported copies secure.
 
 1. Open an article, asset, checklist or credential. Choose **Attach files** and select one or more files. Folio saves them immediately on an existing record. When creating or editing a record, choose **Save document** or **Save credential** to commit the attachments with your other edits.
 2. Find the record later by searching for a filename. The paperclip count shows how many files are attached. Search looks at filenames and record text. It does not index the contents of files.
@@ -52,6 +64,8 @@ Folio stores independent copies. You can move the originals afterward. Changes m
 
 | File type | Supported extensions | Preview |
 | --- | --- | --- |
+| Network configs | unifi, unf, ubk, cfg, conf, config, ini, yaml, yml, toml, properties, ovpn, rsc | Save a copy |
+| Backups and archives | backup, bak, bin, zip, tar, gz, tgz | Save a copy |
 | PDF | pdf | In Folio |
 | Text and data | txt, md, csv, tsv, log, json, xml | Plain text |
 | Images | png, jpg, jpeg, gif, webp, bmp | In Folio |
@@ -82,11 +96,11 @@ Folio clears a copied credential from the clipboard after 30 seconds if its cont
 | Bold or italic in the body | Ctrl B or Ctrl I | ⌘ B or ⌘ I |
 | Back or cancel | Esc | Esc |
 
-Use **Filter** to narrow the current view by type and tag. Search covers titles, body text, collections, tags, fields, steps and filenames. It excludes trash. Restore deleted documents from **Trash → … → Restore**. Emptying the trash permanently removes all trashed documents from the current library, including any hidden by a filter.
+Use **Filter** to narrow the current view by type and tag. Search covers titles, body text, folders, tags, fields, steps and filenames. It excludes trash. Restore deleted documents from **Trash → … → Restore**. Emptying the trash permanently removes all trashed documents from the current library, including any hidden by a filter.
 
 ## Back up or move a library
 
-1. Choose **Settings → Export backup** to save an encrypted `.folio` file. It includes credentials, collections, documents, attachments and trash. Keep a copy on another device.
+1. Choose **Settings → Export backup** to save an encrypted `.folio` file. It includes credentials, folders, documents, attachments and trash. Keep a copy on another device.
 2. On the destination, unlock Folio or set up a new master password. Export the current library first if you want to keep it.
 3. Choose **Settings → Import backup**. Supply the backup's original master password when needed, then review the confirmation. **Import replaces the entire destination library.** The destination keeps its own master password.
 

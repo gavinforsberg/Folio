@@ -4,6 +4,26 @@ const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 100 * 1024 * 1024;
 const DOCUMENT_TYPES = [
+  'unifi',
+  'unf',
+  'ubk',
+  'cfg',
+  'conf',
+  'config',
+  'ini',
+  'yaml',
+  'yml',
+  'toml',
+  'properties',
+  'ovpn',
+  'rsc',
+  'backup',
+  'bak',
+  'bin',
+  'zip',
+  'tar',
+  'gz',
+  'tgz',
   'pdf',
   'doc',
   'docx',
@@ -79,7 +99,7 @@ function checkFile(file) {
   );
   check(
     file.name.includes('.') && DOCUMENT_TYPES.includes(file.name.split('.').at(-1).toLowerCase()),
-    'Choose a supported document, spreadsheet, presentation, text file or image.'
+    'Choose a supported document, image, configuration file or backup.'
   );
   check(
     Number.isSafeInteger(file.size) && file.size >= 0 && file.size <= MAX_FILE,

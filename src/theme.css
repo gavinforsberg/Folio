@@ -1,0 +1,227 @@
+.appearance {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  font-weight: 620;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.appearance select {
+  width: 145px;
+  font-weight: 500;
+  padding: 8px 10px;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #f2f5fc;
+  --sub: #a6b1c5;
+  --line: #303b50;
+  --muted: #202b3d;
+  --blue: #8caeff;
+  --blue-bg: #233961;
+  --panel: #192335;
+  --hover: #26344a;
+  --text: #cfdaeb;
+  background: #101827;
+  color: #dfe7f4;
+  scrollbar-color: #43506a transparent;
+}
+[data-theme='dark'] {
+  & ::selection {
+    background: #365c9f;
+    color: white;
+  }
+  & #side {
+    background: #141e2f;
+  }
+  & #main {
+    scrollbar-color: #43506a transparent;
+  }
+  & #menu,
+  & dialog,
+  & .card,
+  & .gate,
+  & .table,
+  & .facts,
+  & .writer,
+  & .attachment-list {
+    background: var(--panel);
+    border-color: var(--line);
+  }
+  & dialog::backdrop {
+    background: #050b17a8;
+  }
+  & .brand,
+  & .nav:hover,
+  & .small:hover,
+  & .subtle:hover {
+    color: var(--ink);
+  }
+  & .nav,
+  & .folder-row,
+  & #menu button,
+  & .settings-actions button,
+  & .match,
+  & .doc-folder,
+  & .metadata label,
+  & .credential-form > label,
+  & #folder-form label,
+  & .toolbar .small,
+  & .prose {
+    color: var(--text);
+  }
+  & .nav-heading,
+  & .nav > .icon,
+  & .gate p,
+  & .gate .notice,
+  & .notice .icon,
+  & .tasks input:checked + span {
+    color: var(--sub);
+  }
+  & .nav:hover,
+  & .folder-row:hover,
+  & .small:hover,
+  & .subtle:hover,
+  & .link-options label:hover,
+  & .doc-row:not(.table-head):hover {
+    background: var(--hover);
+  }
+  & .nav.active,
+  & .nav.active .icon,
+  & .folder-row.active,
+  & .folder-row.active .nav,
+  & #menu button:hover,
+  & .settings-actions button:hover,
+  & .match:is(:hover, :focus),
+  & .secondary:is(:hover, .selected),
+  & .segmented .chosen,
+  & .chip:hover {
+    background: var(--blue-bg);
+    color: #afcaff;
+  }
+  & nav .divider,
+  & progress::-webkit-progress-bar {
+    background: var(--line);
+  }
+  & input,
+  & textarea,
+  & select,
+  & .secondary,
+  & .search-btn,
+  & .segmented,
+  & .writer,
+  & .update-setting .secondary {
+    background: #1b273b;
+    border-color: #394861;
+    color: var(--text);
+  }
+  & #title,
+  & #query {
+    background: transparent;
+    color: var(--ink);
+  }
+  & :is(input, textarea)::placeholder {
+    color: #93a3bb;
+  }
+  & .primary {
+    background: #3567e2;
+    color: white;
+  }
+  & .primary:hover {
+    background: #4679f6;
+  }
+  & .destructive {
+    background: #bb344a;
+  }
+  & .destructive:hover {
+    background: #d34156;
+  }
+  & .device .i-shield-check {
+    color: #49d6a0;
+  }
+  & kbd,
+  & .count,
+  & .table-head,
+  & .facts dt,
+  & .toolbar,
+  & .chip,
+  & .credential-form,
+  & .update-setting,
+  & .prose pre {
+    background: var(--muted);
+    color: #bccae0;
+    border-color: var(--line);
+  }
+  & .doc-row + .doc-row,
+  & .empty,
+  & .card,
+  & .gate {
+    border-color: var(--line);
+  }
+  & .card:hover,
+  & .writer:focus-within {
+    border-color: #7499ef;
+  }
+  & .on-cover {
+    background: #101827d9;
+    color: #e8edfa;
+  }
+  & .article {
+    --light: #253b61;
+    --tone: #96b9ff;
+  }
+  & .asset {
+    --light: #392e57;
+    --tone: #c6a5ff;
+  }
+  & .credential {
+    --light: #493622;
+    --tone: #ffc788;
+  }
+  & .checklist {
+    --light: #163e39;
+    --tone: #74e1b7;
+  }
+  & .prose a,
+  & .update-setting .secondary {
+    color: #9bbcff;
+  }
+  & .prose code,
+  & .prose blockquote,
+  & .file-type {
+    background: #213553;
+    color: #b4ceff;
+  }
+  & .prose pre code {
+    background: transparent;
+  }
+  & .file-type.pdf {
+    background: #4b2836;
+    color: #ffa5b1;
+  }
+  & .file-type.sheet {
+    background: #163e39;
+    color: #74e1b7;
+  }
+  & .file-type.image {
+    background: #392e57;
+    color: #c6a5ff;
+  }
+  & .danger,
+  & .attachment-row [data-action='remove-file']:hover,
+  & [role='alert'],
+  & #security-form [role='alert'] {
+    color: #ff99ab !important;
+  }
+  & .attachment-row [data-action='remove-file']:hover {
+    background: #482531;
+  }
+  & #toast {
+    background: #31435e;
+  }
+  & body.locked #main {
+    background: radial-gradient(ellipse at top, #243b63, transparent 70%), #101827;
+  }
+}

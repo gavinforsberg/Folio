@@ -45,7 +45,7 @@ function attachmentRow(file, editing, deleted) {
   const preview = view && (image || text || ext === 'pdf');
   const label = `<span class="file-name" title="${title}">${title}</span>`;
   return `<div class="attachment-row">
-    <span class="file-type ${style}">${esc(ext.toUpperCase())}</span>
+    <span class="file-type ${style}">${esc(ext === 'properties' ? 'PROPS' : ext.toUpperCase())}</span>
     <div class="file-info">
     ${preview ? act('preview-file', 'Preview ' + file.name, label, 'file-link', file.id) : label}
     <span class="sub">${fileSize(file.size)}</span>
@@ -68,7 +68,7 @@ function attachmentSection(item, editing = false) {
     ${files.length ? `<div class="attachment-list">${files.map((file) => attachmentRow(file, editing, item.deletedAt)).join('')}</div>` : ''}
     <p class="sub">${
       editing
-        ? `Documents and images up to 25 MiB each. ${fileSize(attachmentBytes(item))} of 100 MiB used across your library.`
+        ? `${item.type === 'asset' ? 'Attach configs (.unifi, .unf, .cfg, .conf), backups or documents. ' : ''}Up to 25 MiB each. ${fileSize(attachmentBytes(item))} of 100 MiB used across your library.`
         : item.deletedAt
           ? 'Restore this record to access its files.'
           : 'Files are encrypted in Folio. Copies saved outside Folio are unencrypted.'

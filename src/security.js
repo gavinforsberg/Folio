@@ -132,7 +132,16 @@ async function openLibrary(data) {
 function captureDraft() {
   if (!dirty() || !$('#title') || saving) return null;
   const fields = {};
-  for (const id of ['title', 'tags', 'collection', 'username', 'url', 'password', 'body']) {
+  for (const id of [
+    'title',
+    'tags',
+    'collection',
+    'username',
+    'url',
+    'password',
+    'body',
+    ...library.assetDefaults.map(([id]) => 'asset-' + id),
+  ]) {
     const el = document.getElementById(id);
     if (el) fields[id] = el.value;
   }

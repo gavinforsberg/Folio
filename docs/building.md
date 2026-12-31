@@ -62,7 +62,7 @@ The build creates unsigned packages. No code signing identity, notarization cred
 
 ## Windows signing and SmartScreen
 
-Folio 1.3.0 uses an unsigned installer. Vault encryption protects personal data. Windows checks the reputation and publisher of the downloaded program separately.
+Folio uses an unsigned Windows installer. Vault encryption protects personal data. Windows checks the reputation and publisher of the downloaded program separately.
 
 - **For direct GitHub downloads**, obtain a public-trust code-signing identity such as Azure Artifact Signing. Keep the same publisher identity across releases. Sign and timestamp the app executable before packaging. Configure Inno Setup to sign the uninstaller and installer, then verify the signatures before generating the release checksums. Keep signing access restricted to the release process.
 - **For installation without a SmartScreen download prompt**, package the app as MSIX, complete Microsoft Store certification and install it through the Store. Store delivery applies to those installations only.

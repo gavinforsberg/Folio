@@ -109,11 +109,12 @@ function sidebar() {
     ${act('search', 'Search', icon('search', 17) + 'Search' + `<kbd>${key} K</kbd>`, 'search-btn')}
     <nav>
     ${nav('library', 'Library', 'library-big')}
+    ${nav('all', 'All documents', 'files')}
     ${nav('favorites', 'Favorites', 'star')}
     ${nav('recent', 'Recent', 'clock-3')}
     ${nav('credentials', 'Credentials', 'key-round')}
     <div class="divider"></div>
-    <div class="nav-heading">Collections ${small('add-folder', 'New collection', 'plus')}</div>
+    <div class="nav-heading">Folders ${small('add-folder', 'New folder', 'plus')}</div>
     ${state.collections
       .map(
         (
@@ -124,6 +125,7 @@ function sidebar() {
       </div>`
       )
       .join('')}
+    ${act('folder', 'Unfiled', icon('folder', 17) + 'Unfiled', 'nav ' + (selected === 'collection' && !route.id ? 'active' : ''), '')}
     </nav>
     <div class="bottom">
     ${nav('trash', 'Trash', 'trash-2')}
@@ -155,7 +157,7 @@ function render(scroll = 0) {
   if (dialog.open) dialog.close();
   if (
     (route.page === 'doc' && !itemById(route.id)) ||
-    (route.page === 'collection' && !collection(route.id))
+    (route.page === 'collection' && route.id && !collection(route.id))
   )
     route = { ...defaults };
   sidebar();
@@ -214,7 +216,7 @@ function visibleItems() {
       items = state.items.filter((i) => i.deletedAt);
       break;
     case 'collection':
-      items = items.filter((i) => i.collectionId === route.id);
+      items = items.filter((i) => (i.collectionId || '') === route.id);
       break;
     case 'recent':
       items = recent.map(itemById).filter((i) => i && !i.deletedAt);
@@ -231,6 +233,55 @@ function visibleItems() {
     items.sort((a, b) => (b.deletedAt || b.updatedAt).localeCompare(a.deletedAt || a.updatedAt));
   return items;
 }
+const sections = ['asset', 'article', 'credential', 'checklist'];
+
+function directory() {
+  const groups = library.folderSummary(state);
+  return `<section class="directory">
+    <div class="section-title"><h2>Folders</h2><span class="count">${state.collections.length}</span>
+    <div class="spacer"></div>
+    ${act('add-folder', 'New folder', icon('folder-plus', 16) + 'New folder', 'secondary')}</div>
+    <div class="table">
+      <div class="folder-line table-head"><span>Folder</span>${sections.map((type) => `<span>${types[type].name}s</span>`).join('')}<span>Total</span></div>
+      ${groups
+        .map((group) => {
+          const f = group.folder;
+          return `<div class="folder-line">
+          ${act('folder', f.name, folder(f) + `<span class="clip">${esc(f.name)}</span>`, 'folder-title', f.id)}
+          ${sections
+            .map((type) =>
+              act(
+                'folder-' + type,
+                f.name + ' · ' + types[type].name + 's (' + group[type] + ')',
+                `<span class="${group[type] ? 'kind ' + type : 'sub'}">${group[type]}</span>`,
+                'folder-stat',
+                f.id
+              )
+            )
+            .join('')}
+          ${act('folder', 'Open ' + f.name, group.total + icon('chevron-right', 15), 'folder-total', f.id)}
+        </div>`;
+        })
+        .join('')}
+    </div></section>`;
+}
+
+function folderTabs() {
+  const group = library.folderSummary(state).find((g) => g.folder.id === route.id);
+  return `<div class="folder-tabs">${['', ...sections]
+    .map((type) => {
+      const label = type ? types[type].name + 's' : 'All';
+      return act(
+        'type-filter',
+        label,
+        label + `<span>${group[type || 'total']}</span>`,
+        type === route.filter ? 'current' : '',
+        type
+      );
+    })
+    .join('')}</div>`;
+}
+
 function dashboard() {
   const page = route.page,
     home = page === 'library';
@@ -240,16 +291,20 @@ function dashboard() {
     recent: 'Recent',
     credentials: 'Credentials',
     trash: 'Trash',
-    collection: collection(route.id)?.name,
+    collection: collection(route.id)?.name || 'Unfiled',
+    all: 'All documents',
     search: 'Search results',
   };
   const items = visibleItems();
   const favs = home ? active().filter((i) => i.favorite) : [];
+  const inFolder = page === 'collection';
+  const newType = inFolder ? route.filter : '';
+  const label = newType ? 'New ' + types[newType].name.toLowerCase() : 'New document';
   const create =
     page === 'credentials'
       ? act('new', 'New credential', icon('plus', 18) + 'New credential', 'primary', 'credential')
       : `<div class="split">
-    ${act('new', 'New document', icon('plus', 18) + 'New document', 'primary')}
+    ${act('new', label, icon('plus', 18) + label, 'primary', newType)}
     ${act('new-menu', 'Choose document type', icon('chevron-down', 16), 'primary')}
     </div>`;
   const filtered = route.filter || route.tag;
@@ -262,8 +317,9 @@ function dashboard() {
       search: 'No matching documents',
     }[page] || 'No documents yet';
   main.innerHTML = `<div class="page">
+    ${inFolder ? act('nav', 'Back to Library', icon('arrow-left', 15) + 'Library', 'subtle folder-back', 'library') : ''}
     <div class="heading"><h1 class="clip">${esc(titles[page])}</h1>
-    ${page === 'collection' ? small('folder-menu', 'Manage collection', 'ellipsis', route.id) : ''}
+    ${inFolder && route.id ? small('folder-menu', 'Manage folder', 'ellipsis', route.id) : ''}
     <div class="spacer"></div>
     ${page === 'trash' ? (items.length ? act('empty-trash', 'Empty trash', 'Empty trash', 'secondary danger') : '') : create}</div>
     ${
@@ -277,8 +333,11 @@ function dashboard() {
         .join('')}</div></section>`
         : ''
     }
-    <section>
-    <div class="section-title controls"><h2 class="clip">${page === 'search' ? '“' + esc(route.search) + '”' : page === 'recent' ? 'Recently opened' : page === 'credentials' ? 'Saved logins' : home ? 'All documents' : 'Documents'}</h2>
+    ${
+      home
+        ? directory()
+        : `${inFolder ? folderTabs() : ''}<section>
+    <div class="section-title controls"><h2 class="clip">${page === 'search' ? '“' + esc(route.search) + '”' : page === 'recent' ? 'Recently opened' : page === 'credentials' ? 'Saved logins' : newType ? types[newType].name + 's' : 'Documents'}</h2>
     <span class="count">${items.length}</span><div class="spacer"></div>
     ${page === 'credentials' ? '' : act('filter', 'Filter', icon('list-filter', 16) + 'Filter', 'secondary ' + (filtered ? 'selected' : ''))}
     ${act('sort', 'Sort', icon('arrow-up-down', 15) + 'Sort', 'secondary')}
@@ -305,11 +364,12 @@ function dashboard() {
         ? `<div class="empty">${icon(page === 'credentials' ? 'key-round' : 'files', 32)}<h3>${filtered ? 'No matching documents' : empty}</h3>
       ${filtered ? act('clear-filter', 'Clear filters', 'Clear filters', 'secondary') : ''}</div>`
         : layout === 'list'
-          ? `<div class="table"><div class="doc-row table-head"><span>Name</span><span>Collection</span><span>Type</span><span>${page === 'trash' ? 'Deleted' : 'Updated'}</span></div>
+          ? `<div class="table"><div class="doc-row table-head"><span>Name</span><span>Folder</span><span>Type</span><span>${page === 'trash' ? 'Deleted' : 'Updated'}</span></div>
       ${items.map(row).join('')}</div>`
           : `<div class="cards">${items.map((i) => card(i)).join('')}</div>`
     }
-    </section></div>`;
+    </section>`
+    }</div>`;
 }
 
 // A reveal is tied to the current view. A late IPC response must never make a
@@ -493,9 +553,20 @@ function credentialEditor(i, existing) {
   </section>`;
 }
 
+function assetInputs(fields) {
+  return `<div class="metadata device-fields">${fields
+    .map(
+      ({ id, label, value, hint }) =>
+        `<label>${esc(label)}<input id="asset-${id}" data-label="${esc(label)}" placeholder="${esc(hint)}" autocomplete="off" spellcheck="false" ${id === 'device' ? 'list="device-options"' : ''} value="${esc(value)}"></label>`
+    )
+    .join('')}</div>
+  <datalist id="device-options">${library.deviceTypes.map((type) => `<option value="${type}"></option>`).join('')}</datalist>`;
+}
+
 function editView() {
   const { item: i, existing } = editor;
-  const entries = i.type === 'asset' ? i.fields : i.steps;
+  const asset = i.type === 'asset' ? library.assetForm(i.fields) : null;
+  const entries = asset ? asset.custom : i.steps;
   const links = active().filter((other) => other.id !== i.id);
   const preferred = i.type === 'credential' ? 'asset' : i.type === 'asset' ? 'credential' : '';
   if (preferred) links.sort((a, b) => Number(b.type === preferred) - Number(a.type === preferred));
@@ -507,7 +578,7 @@ function editView() {
     ${act('save', saveLabel, icon('check', 16) + saveLabel, 'primary')}</div>
     <div class="byline">${typeIcon(i.type)} ${existing ? 'Edit' : 'New'} ${types[i.type].name.toLowerCase()}</div>
     <input id="title" aria-label="Title" placeholder="${i.type === 'credential' ? 'Credential name' : 'Untitled document'}" autocomplete="off" value="${esc(i.title)}">
-    <div class="metadata"><label>Collection<select id="collection">
+    <div class="metadata"><label>Folder<select id="collection">
       <option value="">Unfiled</option>
       ${state.collections.map((c) => `<option value="${c.id}" ${c.id === i.collectionId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
     </select></label><label>Tags<input id="tags" placeholder="Separate with commas" value="${esc(i.tags.join(', '))}"></label></div>
@@ -516,7 +587,8 @@ function editView() {
         ? credentialEditor(i, existing)
         : i.type !== 'article'
           ? `<section class="entries"><h3>${i.type === 'asset' ? 'Asset details' : 'Checklist steps'}</h3>
-      <div id="entries">${(entries.length ? entries : [{}]).map((entry) => entryHTML(i.type, entry)).join('')}</div>
+      ${asset ? assetInputs(asset.standard) : ''}
+      <div id="entries">${(asset || entries.length ? entries : [{}]).map((entry) => entryHTML(i.type, entry)).join('')}</div>
       ${act('append', 'Add ' + (i.type === 'asset' ? 'field' : 'step'), icon('plus', 16) + 'Add ' + (i.type === 'asset' ? 'field' : 'step'), 'subtle')}</section>`
           : ''
     }
@@ -588,12 +660,16 @@ function saveEditor() {
     if (password) secretUpdate = { id: i.id, password };
   }
   if (i.type === 'asset') {
-    i.fields = $$('.entry')
+    const standard = $$('.device-fields input')
+      .map((el) => ({ label: el.dataset.label, value: el.value.trim() }))
+      .filter((f) => f.value);
+    const custom = $$('.entry')
       .map((el) => ({
         label: el.querySelector('.field-label').value.trim(),
         value: el.querySelector('.field-value').value.trim(),
       }))
       .filter((f) => f.label || f.value);
+    i.fields = [...standard, ...custom];
     if (i.fields.some((f) => !f.label)) return toast('Name each field with a value.', true);
   }
   if (i.type === 'checklist') {
@@ -701,7 +777,7 @@ function itemMenu(anchor, i) {
       : option('edit', 'Edit', 'pencil', i.id) +
           option('star', i.favorite ? 'Remove from favorites' : 'Add to favorites', 'star', i.id) +
           (i.type === 'credential' ? '' : option('duplicate', 'Duplicate', 'copy', i.id)) +
-          option('move', 'Move to collection', 'folder-input', i.id) +
+          option('move', 'Move to folder', 'folder-input', i.id) +
           '<hr>' +
           option('trash', 'Move to trash', 'trash-2', i.id, false, 'danger')
   );
@@ -734,11 +810,11 @@ function confirmDiscard(next) {
 }
 function folderForm(c) {
   modal(
-    c ? 'Edit collection' : 'New collection',
+    c ? 'Edit folder' : 'New folder',
     `<form id="folder-form">
-    <label>Name<input required id="folder-name" placeholder="Collection name" value="${esc(c?.name)}" autocomplete="off"></label>
+    <label>Name<input required id="folder-name" placeholder="Folder name" value="${esc(c?.name)}" autocomplete="off"></label>
     <div class="swatches">${colors.map((col, n) => `<label class="color-${n}"><input type="radio" name="color" aria-label="${['Blue', 'Purple', 'Green', 'Orange', 'Pink', 'Gray', 'Teal'][n]}" value="${col}" ${col === (colors.includes(c?.color) ? c.color : colors[0]) ? 'checked' : ''}><span>${icon('check', 16)}</span></label>`).join('')}</div>
-    <div class="actions end">${act('close', 'Cancel', 'Cancel', 'secondary')}<button class="primary">${c ? 'Save changes' : 'Create collection'}</button></div></form>`
+    <div class="actions end">${act('close', 'Cancel', 'Cancel', 'secondary')}<button class="primary">${c ? 'Save changes' : 'Create folder'}</button></div></form>`
   );
   $('#folder-name').select();
   $('#folder-form').onsubmit = (e) => {
@@ -776,7 +852,7 @@ function settings() {
   ).length;
   modal(
     'Settings',
-    `${securitySettings()}
+    `${appearance()}${securitySettings()}
     <div class="update-setting">
       <div><h3>Folio ${esc(appVersion)}</h3><p>Check GitHub and automatically install the latest stable release. Folio restarts after updating.</p></div>
       ${act('check-updates', 'Check for Updates', icon('download', 16) + 'Check for Updates', 'secondary')}
@@ -940,14 +1016,18 @@ async function handle(button) {
     case 'nav':
       navigate(id, '', id === 'recent' ? { sort: 'recent' } : {});
       break;
+    case 'folder-article':
+    case 'folder-asset':
+    case 'folder-checklist':
+    case 'folder-credential':
     case 'folder':
-      navigate('collection', id);
+      navigate('collection', id, { filter: action.slice(7) });
       break;
     case 'folder-menu':
       popup(
         button,
-        option('edit-folder', 'Edit collection', 'pencil', id) +
-          option('delete-folder', 'Delete collection', 'trash-2', id, false, 'danger')
+        option('edit-folder', 'Edit folder', 'pencil', id) +
+          option('delete-folder', 'Delete folder', 'trash-2', id, false, 'danger')
       );
       break;
     case 'add-folder':
@@ -958,11 +1038,11 @@ async function handle(button) {
       break;
     case 'delete-folder':
       confirmAction(
-        'Delete collection?',
+        'Delete folder?',
         'Documents in “' +
           collection(id).name +
           '” will become unfiled. You can still find them in your library or trash.',
-        'Delete collection',
+        'Delete folder',
         () =>
           change(
             (s) => {
@@ -1099,7 +1179,7 @@ async function handle(button) {
       break;
     case 'move':
       modal(
-        'Move to collection',
+        'Move to folder',
         `<div class="settings-actions">${[...state.collections, { id: '', name: 'Unfiled' }].map((c) => option('destination', c.name, 'folder', c.id, c.id === item.collectionId)).join('')}</div>`
       );
       dialog.dataset.source = id;
@@ -1119,7 +1199,11 @@ async function handle(button) {
       dashboard();
       break;
     case 'filter': {
-      const tags = [...new Set(active().flatMap((i) => i.tags))].sort();
+      const scope =
+        route.page === 'collection'
+          ? active().filter((i) => (i.collectionId || '') === route.id)
+          : active();
+      const tags = [...new Set(scope.flatMap((i) => i.tags))].sort();
       popup(
         button,
         '<h4>Document type</h4>' +
@@ -1280,9 +1364,10 @@ async function start(stateFromUnlock) {
   const guide = itemById('sample-guide');
   if (
     guide?.type === 'article' &&
-    guide.body.endsWith(
-      '> Folio stores unencrypted files on this device. Keep passwords in your password manager.'
-    )
+    (guide.body.includes('Create a collection with the plus next to Collections.') ||
+      guide.body.endsWith(
+        '> Folio stores unencrypted files on this device. Keep passwords in your password manager.'
+      ))
   ) {
     guide.body = library.starter().items.find((i) => i.id === 'sample-guide').body;
   }

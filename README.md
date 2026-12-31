@@ -9,12 +9,12 @@ An encrypted, offline library for personal documentation, equipment records, att
 
 ## Install
 
-| Folio 1.3.0 | Download | Installation |
+| Folio 1.4.0 | Download | Installation |
 | --- | --- | --- |
-| Windows 11 x64 | [Windows Setup (.exe)](https://github.com/gavinforsberg/Folio/releases/download/v1.3.0/Folio-Windows-x64-Setup.exe) | Run Setup and open **Folio** from Start. |
-| macOS 13+ · Apple silicon and Intel | [Universal Mac app (.zip)](https://github.com/gavinforsberg/Folio/releases/download/v1.3.0/Folio-Mac-Universal.zip) | Open the ZIP, then drag **Folio.app** to **Applications**. |
+| Windows 11 x64 | [Windows Setup (.exe)](https://github.com/gavinforsberg/Folio/releases/download/v1.4.0/Folio-Windows-x64-Setup.exe) | Run Setup and open **Folio** from Start. |
+| macOS 13+ · Apple silicon and Intel | [Universal Mac app (.zip)](https://github.com/gavinforsberg/Folio/releases/download/v1.4.0/Folio-Mac-Universal.zip) | Open the ZIP, then drag **Folio.app** to **Applications**. |
 
-Both downloads lack a publisher signature. The Mac app is unnotarized. Your operating system may warn or prevent launch. Review the [release notes and checksums](https://github.com/gavinforsberg/Folio/releases/tag/v1.3.0) before installing.
+Both downloads lack a publisher signature. The Mac app is unnotarized. Your operating system may warn or prevent launch. Review the [release notes and checksums](https://github.com/gavinforsberg/Folio/releases/tag/v1.4.0) before installing.
 
 **Already using 1.3 or later?** Choose **Settings → Check for Updates**. Folio checks GitHub, verifies the newer release, installs it and restarts. [How updates work](docs/quickstart.md#update-folio)
 
@@ -24,14 +24,14 @@ See the [Quick Start](docs/quickstart.md) to set up your master password, upgrad
 
 Start with a home storage server. Record its model, location and address, attach the manual, then link its login, network guide and monthly backup checklist. When you need to restore a file, you can find the procedure and sign-in details from the server record.
 
-<img src="./docs/preview.png" alt="Folio Library with landscape covers for three favorites, a list of documents and five example collections" width="1000">
+<img src="./docs/preview.png" alt="Folio Library with favorites and a folder directory showing the number of articles, assets, credentials and checklists in each folder" width="1000">
 
 - **Articles** support Markdown headings, lists, emphasis, code, quotations, web links and a preview.
 - **Attachments** keep manuals, receipts, photos and other files with a record. Search by filename and preview PDFs, images and text locally.
-- **Assets** hold custom fields alongside your notes. Search can find a device by an address or model number.
+- **Assets** include optional device details and custom fields. Search by serial number, address, model or attached config filename.
 - **Credentials** store a username, password, login URL and notes. Link a credential to multiple assets and update the password in one place.
 - **Checklists** remember completed steps between sessions. Reset a list when you want to use it again.
-- **The library** supports collections, tags, favorites, recent documents, list and grid views, filters and a recoverable trash folder.
+- **The library** supports folders, tags, favorites, recent documents, list and grid views, filters and a recoverable trash folder.
 
 Folio works without an account. Your library and backups stay on your devices. Folio uses scrypt to derive a key from your master password and AES-256-GCM to encrypt and authenticate the vault and backups. The repository contains the application and fictional examples.
 
@@ -39,7 +39,13 @@ Folio has not received an independent security audit. Encryption protects saved 
 
 ## Status & roadmap
 
-### New in Folio v1.3.0
+### New in Folio v1.4.0
+
+- Choose **System**, **Light** or **Dark** in **Settings → Appearance**. The lock screen follows your selection too.
+- Browse the Library by folder. Open a count to see just the articles, assets, credentials or checklists for that folder. **All documents** keeps the combined list available.
+- Record device details and attach network configs such as `.unifi`, `.unf`, `.cfg` and `.conf`. [See the full list of supported files and size limits](docs/quickstart.md#attach-documents-and-images).
+
+### Updates in v1.3.0
 
 - Check for updates when you choose. Folio makes no scheduled update requests. Your vault, credentials and attachments stay local.
 - Follow download progress, cancel a download or retry after going offline. Folio verifies the signed update manifest and the downloaded file before installation.

@@ -30,7 +30,7 @@ function launch() {
     assert.equal(result.status, 0, message);
     assert.equal(message, 'ok');
     console.log(
-      'Desktop passed: credentials, attachments, previews, locking, encrypted backups and recovery.'
+      'Desktop passed: themes, folders, assets, configs, credentials, previews, locking, backups and recovery.'
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
@@ -202,6 +202,51 @@ async function run(app, profile) {
   await rejected(() => window.folio.load());
   await rejected(() => window.folio.checkForUpdates());
   await enterPassword(true);
+  async function setTheme(mode) {
+    await click('[data-action=settings]');
+    await evaluate((value) => {
+      const control = document.querySelector('#appearance');
+      control.value = value;
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+    }, mode);
+    await click('#dialog [data-action=close]');
+  }
+  async function captureReview(name) {
+    if (!process.env.FOLIO_REVIEW) return;
+    await evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    });
+    await delay(450);
+    fs.writeFileSync(path.resolve('.cache', name + '.png'), (await page.capturePage()).toPNG());
+  }
+  const folderColor = () =>
+    evaluate(() => getComputedStyle(document.querySelector('.folder-title')).color);
+  await setTheme('dark');
+  assert.equal(await folderColor(), 'rgb(223, 231, 244)');
+  await setTheme('light');
+  assert.equal(await folderColor(), 'rgb(32, 36, 47)');
+  assert.equal(
+    await evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+    'rgb(255, 255, 255)'
+  );
+  await captureReview('light');
+  await setTheme('system');
+  assert.equal(
+    await evaluate(
+      () =>
+        document.documentElement.dataset.theme ===
+        (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    ),
+    true
+  );
+  await setTheme('dark');
+  await reload();
+  assert.equal(
+    await evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+    'rgb(16, 24, 39)'
+  );
+  await captureReview('dark');
   assert.deepEqual(updateRequests, []);
   assertProtected(path.join(profile, 'folio.vault'));
   if (process.env.FOLIO_SCREENSHOT) {
@@ -317,6 +362,31 @@ async function run(app, profile) {
   assert.equal(fs.existsSync(savedManual), false);
   cancelSave = false;
   await reload();
+  await click('.directory [data-action=folder-asset][data-id=folder-0]');
+  assert.equal(await evaluate(() => document.querySelector('h1').textContent), 'Home Lab');
+  assert.equal(
+    await evaluate(() =>
+      [...document.querySelectorAll('.doc-row[data-open]')].every((r) => !!r.querySelector('.asset'))
+    ),
+    true
+  );
+  await click('.folder-tabs [data-id=credential]');
+  await click('[data-action=new]');
+  assert.equal(await evaluate(() => document.querySelector('#collection').value), 'folder-0');
+  assert.ok(await evaluate(() => !!document.querySelector('#password')));
+  await click('[data-action=back]');
+  await click('.folder-back');
+  await click('.directory [data-action=folder][data-id=""]');
+  assert.ok(
+    await evaluate(() =>
+      document.querySelector('.doc-title')?.textContent.includes('Home network & wiring')
+    )
+  );
+  await click('[data-action=nav][data-id=all]');
+  assert.equal(await evaluate(() => document.querySelectorAll('.doc-row[data-open]').length), 13);
+  await click('[data-action=nav][data-id=library]');
+  await click('.directory [data-action=folder][data-id=folder-0]');
+  await captureReview('folder');
   await click('[data-action=open][data-id=sample-nas]');
   await click('[data-action=add-credential]');
   await waitFor(() => !!document.querySelector('#password'), 'credential editor');
@@ -364,6 +434,11 @@ async function run(app, profile) {
   assert.equal(viewer.isDestroyed(), true);
   assert.equal(copied, '');
   await waitFor(() => !!document.querySelector('#master-password'), 'locked library');
+  assert.equal(
+    await evaluate(() => getComputedStyle(document.querySelector('.gate')).backgroundColor),
+    'rgb(25, 35, 53)'
+  );
+  await captureReview('dark-gate');
   assert.equal(await evaluate(() => window.folio.status()), 'locked');
   assert.equal(await evaluate(() => !!document.querySelector('#master-confirm')), false);
   assert.equal(
@@ -493,6 +568,52 @@ async function run(app, profile) {
   await evaluate(() => document.querySelector('#security-form').requestSubmit());
   await waitFor(() => !!document.querySelector('#main .favorite-card'), 'new master password');
   assert.equal(await evaluate((id) => window.folio.reveal(id), credential.id), fixture.password);
+  await click('.directory [data-action=folder-asset][data-id=folder-0]');
+  await click('[data-action=new]');
+  const values = {
+    title: 'Office gateway',
+    'asset-device': 'Firewall',
+    'asset-ip': '192.0.2.12',
+    'asset-serial': 'FW-TEST-237',
+    'asset-location': 'Office rack',
+  };
+  await fill(values);
+  await click('[data-action=append]');
+  await evaluate(() => {
+    document.querySelector('.field-label').value = 'Rack unit';
+    document.querySelector('.field-value').value = '5';
+  });
+  await captureReview('asset-form');
+  const configs = ['unifi', 'UNF', 'cfg', 'conf'].map((ext) => path.join(work, 'gateway.' + ext));
+  for (const file of configs) fs.writeFileSync(file, Buffer.from([0, 244, 75, 9, 0, 128]));
+  selection = configs;
+  await click('[data-action=attach]');
+  await waitFor(() => document.querySelectorAll('.attachment-row').length === 4, 'four config files');
+  const lockedAsset = once(page, 'did-finish-load');
+  powerMonitor.emit('lock-screen');
+  await lockedAsset;
+  await waitFor(() => !!document.querySelector('#master-password'), 'asset lock');
+  await fill({ 'master-password': wrong });
+  await evaluate(() => document.querySelector('#security-form').requestSubmit());
+  await waitFor(
+    () => document.querySelector('#asset-ip')?.value === '192.0.2.12',
+    'restored asset draft'
+  );
+  await click('[data-action=save]');
+  await waitFor(() => document.querySelectorAll('.facts dt').length === 5, 'saved device fields');
+  assert.equal(await evaluate(() => document.querySelectorAll('.attachment-row .file-link').length), 0);
+  const device = (await load()).items.find((i) => i.title === values.title);
+  assert.equal(device.collectionId, 'folder-0');
+  assert.equal(device.attachments.length, 4);
+  assert.equal(device.fields.find((f) => f.label === 'Serial number').value, 'FW-TEST-237');
+  await click('[data-action=edit]');
+  assert.equal(await evaluate(() => document.querySelector('#asset-device').value), 'Firewall');
+  assert.equal(await evaluate(() => document.querySelector('.field-value').value), '5');
+  await click('[data-action=back]');
+  await click('[data-action=search]');
+  await fill({ query: 'FW-TEST-237' });
+  await click('#matches .match');
+  await waitFor(() => document.querySelector('h1')?.textContent === 'Office gateway', 'asset search');
   app.once('before-quit', (event) => event.preventDefault());
   win.destroy();
   assert.deepEqual(errors, []);

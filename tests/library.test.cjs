@@ -2,6 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const lib = require('../src/library.js');
 
+test('folder directory counts active records and keeps empty folders and unfiled items', () => {
+  const state = lib.starter();
+  state.collections.push({ ...state.collections[0], id: 'empty', name: 'Extra' });
+  state.items.push(lib.blank('asset'), lib.blank('credential', null));
+  state.items[0].deletedAt = new Date().toISOString();
+  const groups = lib.folderSummary(state);
+  assert.equal(groups.find((g) => g.folder.id === 'empty').total, 0);
+  assert.equal(groups.at(-1).total, 2);
+  assert.equal(groups.at(-1).credential, 1);
+  assert.equal(
+    groups.reduce((n, g) => n + g.total, 0),
+    state.items.length - 1
+  );
+  assert.equal(groups[0].article, 0);
+});
+
 test('search across folders, metadata and steps excludes trash', () => {
   const state = lib.starter();
   assert.equal(lib.find(state, 'DS923+ lab')[0].title, 'Synology NAS');
@@ -56,4 +72,18 @@ test('credential metadata is searchable and linked assets point back to the same
   lib.remove(state, new Set([assets[0].id]));
   assert.deepEqual(login.links, [assets[1].id]);
   assert.equal(lib.validCredentialUrl('https://user:secret@example.org/'), false);
+});
+
+test('asset form keeps legacy values and duplicates and allows custom device types', () => {
+  const fields = [
+    { label: 'IP Address', value: '192.0.2.1' },
+    { label: 'IP address', value: '192.0.2.2' },
+    { label: 'Owner', value: 'Sam' },
+  ];
+  const { standard, custom } = lib.assetForm(fields);
+  assert.deepEqual(custom, fields.slice(1));
+  assert.equal(standard.find((f) => f.id === 'ip').value, fields[0].value);
+  assert.equal(fields.length, 3);
+  for (const type of ['Router', 'Switch', 'Firewall', 'AP', 'NAS', 'DVR', 'UPS', 'Printer'])
+    assert.ok(lib.deviceTypes.includes(type));
 });
